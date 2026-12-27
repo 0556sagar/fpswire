@@ -1,0 +1,70 @@
+package com.sagar.fpswire.ui
+
+import android.widget.TextView
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.sagar.fpswire.data.telemetry.TelemetrySnapshot
+import com.sagar.fpswire.overlay.*
+
+private val sample = TelemetrySnapshot(
+    timestampNs = 0, fps = 60.0, onePercentLowFps = 52.0,
+    cpuClocksKhz = mapOf(0 to 2000000L), cpuGovernors = emptyMap(),
+    gpuClockMhz = null, gpuLoadPercent = 71, ramUsedMb = 4608,
+    thermalZonesC = mapOf("cpu" to 59.5f, "gpu" to 55.2f, "soc" to 57.0f),
+    batteryCurrentMa = 900f, batteryVoltageV = 4.0f, batteryTempC = 37.7f, batteryLevelPct = 56, graphicsApi = "VK"
+)
+
+@Composable
+private fun Toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(title)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var config by remember { mutableStateOf(OverlayConfig.load(context)) }
+    fun update(new: OverlayConfig) { config = new; new.save(context) }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Preview (sample values)", style = MaterialTheme.typography.titleMedium)
+        AndroidView(
+            factory = { TextView(it).apply { typeface = android.graphics.Typeface.MONOSPACE; setPadding(24, 12, 24, 12) } },
+            update = { OverlayRenderer.render(it, config, OverlayFormatter.cells(sample, config.metrics)) }
+        )
+        Text("Overlay Style", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OverlayStyle.values().forEach { s ->
+                FilterChip(
+                    selected = config.style == s,
+                    onClick = { update(config.copy(style = s)) },
+                    label = { Text(if (s == OverlayStyle.PILL) "Default" else "RTSS") }
+                )
+            }
+        }
+        Text("Text size")
+        Slider(config.textSize, { update(config.copy(textSize = it)) }, valueRange = 9f..20f)
+        Text("Background opacity")
+        Slider(config.opacity, { update(config.copy(opacity = it)) }, valueRange = 0.2f..1f)
+        Text("Metrics", style = MaterialTheme.typography.titleMedium)
+        Metric.values().forEach { m ->
+            Toggle(m.title, m in config.metrics) { on ->
+                update(config.copy(metrics = if (on) config.metrics + m else config.metrics - m))
+            }
+        }
+        Toggle("Lock position", config.locked) { update(config.copy(locked = it)) }
+        Toggle("Start on boot", config.startOnBoot) { update(config.copy(startOnBoot = it)) }
+        Toggle("AMOLED Black Theme", amoled, onToggleAmoled)
+        Text("FPSWire — Based on FPS Meter by rdevz-ph (MIT License).")
+    }
+}
