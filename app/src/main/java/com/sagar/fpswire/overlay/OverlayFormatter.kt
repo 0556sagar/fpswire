@@ -30,10 +30,10 @@ object OverlayFormatter {
     private fun f(pattern: String, v: Any?) = if (v == null) "N/A" else String.format(Locale.US, pattern, v)
 
     fun cells(s: TelemetrySnapshot, selected: Set<Metric>): List<Cell> =
-        Metric.values().filter { it in selected && (it != Metric.API || s.graphicsApi != null) }.map { m ->
+        selected.filter { it != Metric.API || s.graphicsApi != null }.map { m ->
             val z = s.thermalZonesC
             when (m) {
-                Metric.FPS -> Cell(m, "FPS", f("%.0f", s.fps))
+                Metric.FPS -> Cell(m, if (s.uiFpsOnly) "UI" else "FPS", f("%.0f", s.fps))
                 Metric.API -> Cell(m, "API", s.graphicsApi.orEmpty())
                 Metric.LOW -> Cell(m, "1%", f("%.0f", s.onePercentLowFps))
                 Metric.FRAMETIME -> Cell(m, "FT", f("%.1fms", s.fps?.takeIf { it > 0 }?.let { 1000.0 / it }))

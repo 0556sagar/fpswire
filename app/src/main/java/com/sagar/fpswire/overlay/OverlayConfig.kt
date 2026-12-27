@@ -8,13 +8,14 @@ data class OverlayConfig(
     val textSize: Float = 13f,
     val opacity: Float = 0.8f,
     val locked: Boolean = false,
-    val startOnBoot: Boolean = false
+    val startOnBoot: Boolean = false,
+    val autoStart: Boolean = false
 ) {
     fun save(c: Context) {
         prefs(c).edit().putString("style", style.name)
-            .putStringSet("metrics", metrics.map { it.name }.toSet())
+            .putString("order", metrics.joinToString(",") { it.name })
             .putFloat("size", textSize).putFloat("opacity", opacity)
-            .putBoolean("locked", locked).putBoolean("boot", startOnBoot).apply()
+            .putBoolean("locked", locked).putBoolean("boot", startOnBoot).putBoolean("auto", autoStart).apply()
     }
 
     companion object {
@@ -25,12 +26,13 @@ data class OverlayConfig(
             val d = OverlayConfig()
             return OverlayConfig(
                 style = OverlayStyle.values().firstOrNull { it.name == p.getString("style", null) } ?: d.style,
-                metrics = p.getStringSet("metrics", null)
-                    ?.let { saved -> Metric.values().filter { it.name in saved }.toSet() } ?: d.metrics,
+                metrics = p.getString("order", null)?.split(",")
+                    ?.mapNotNull { n -> Metric.values().firstOrNull { it.name == n } }?.toSet() ?: d.metrics,
                 textSize = p.getFloat("size", d.textSize),
                 opacity = p.getFloat("opacity", d.opacity),
                 locked = p.getBoolean("locked", false),
-                startOnBoot = p.getBoolean("boot", false)
+                startOnBoot = p.getBoolean("boot", false),
+                autoStart = p.getBoolean("auto", false)
             )
         }
     }

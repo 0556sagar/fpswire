@@ -14,6 +14,11 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
+import com.sagar.fpswire.R
+import com.sagar.fpswire.data.root.RootShellManager
+import com.sagar.fpswire.data.telemetry.AndroidFallback
+import com.sagar.fpswire.domain.metrics.BatteryDrainCalculator
+import com.sagar.fpswire.widget.LastSessionWidgetProvider
 import com.sagar.fpswire.data.storage.GameProfile
 import com.sagar.fpswire.data.storage.SessionRecord
 import com.sagar.fpswire.data.storage.SessionStore
@@ -29,6 +34,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class FpsOverlayService : Service() {
@@ -43,6 +49,10 @@ class FpsOverlayService : Service() {
     private var lastFrameNs = 0L
     private var gamePackage: String? = null
     private var throttleCount = 0
+    private var startLevel: Int? = null
+    private var endLevel: Int? = null
+    private val watts = mutableListOf<Double>()
+    private val fallback by lazy { AndroidFallback(this) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -115,7 +125,9 @@ class FpsOverlayService : Service() {
     private fun startPolling() {
         serviceScope.launch {
             while (isActive) {
-                val snap = metricSource.readSnapshot()
+                val privileged = RootShellManager.isRootAvailable() || RootShellManager.isShizukuReady()
+                val raw = metricSource.readSnapshot()
+                val snap = if (privileged) raw else fallback.fill(raw)
                 val throttle = throttleDetector.evaluate(
                     ThrottleSample(
                         timestampMs = System.currentTimeMillis(),
@@ -129,6 +141,9 @@ class FpsOverlayService : Service() {
                     .associateBy { it.packageName }
                 if (snap.foregroundPackage != packageName) LiveStats.lastGame.value = snap
                 record(snap, profile)
+                if (snap.foregroundPackage != packageName) {
+                    snap.fps?.let { LiveStats.history.value = (LiveStats.history.value + it.toFloat()).takeLast(60) }
+                }
 
                 val base = OverlayConfig.load(this@FpsOverlayService)
                 val style = profile[snap.foregroundPackage]?.overlayPreset
@@ -148,11 +163,18 @@ class FpsOverlayService : Service() {
             saveSession()
             gamePackage = if (wanted) pkg else null
             frameDeltas.clear()
+            watts.clear()
+            startLevel = snap.batteryLevelPct
+            endLevel = startLevel
             throttleCount = 0
             startMs = System.currentTimeMillis()
             lastFrameNs = snap.frameTimestampsNs.lastOrNull() ?: 0L
             return
         }
+        endLevel = snap.batteryLevelPct ?: endLevel
+        val ma = snap.batteryCurrentMa
+        val v = snap.batteryVoltageV
+        if (ma != null && v != null) watts.add(abs(ma) * v / 1000.0)
         val times = snap.frameTimestampsNs
         times.zipWithNext().forEach { (a, b) ->
             if (b > lastFrameNs && b - a < 1_000_000_000L) frameDeltas.add(b - a)
@@ -164,16 +186,19 @@ class FpsOverlayService : Service() {
         val timeline = frameDeltas.runningFold(0L) { t, d -> t + d }
         val stats = FrameMetricsCalculator.compute(timeline) ?: return
         val pkg = gamePackage ?: return
+        val duration = System.currentTimeMillis() - startMs
+        val drain = BatteryDrainCalculator.compute(startLevel, endLevel, duration, watts)
         SessionStore.saveSession(
             this,
             SessionRecord(
                 id = startMs.toString(), packageName = pkg, startTimeMs = startMs,
-                durationMs = System.currentTimeMillis() - startMs,
+                durationMs = duration,
                 avgFps = stats.avgFps, onePercentLow = stats.onePercentLowFps,
                 stutters = stats.stutterCount, throttleCount = throttleCount,
-                drainPctPerHour = null, avgWatts = null
+                drainPctPerHour = drain.percentPerHour, avgWatts = drain.avgWatts
             )
         )
+        LastSessionWidgetProvider.refresh(this)
     }
 
     private fun createNotification(): Notification {
@@ -189,20 +214,21 @@ class FpsOverlayService : Service() {
             Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("FPSWire active")
                 .setContentText("Monitoring FPS and hardware telemetry")
-                .setSmallIcon(android.R.drawable.ic_menu_info_details)
+                .setSmallIcon(R.drawable.ic_stat_wire)
                 .build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setContentTitle("FPSWire active")
                 .setContentText("Monitoring FPS and hardware telemetry")
-                .setSmallIcon(android.R.drawable.ic_menu_info_details)
+                .setSmallIcon(R.drawable.ic_stat_wire)
                 .build()
         }
     }
 
     override fun onDestroy() {
         serviceScope.cancel()
+        fallback.stop()
         LiveStats.running.value = false
         saveSession()
         if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
