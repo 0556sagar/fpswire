@@ -1,5 +1,7 @@
 package com.sagar.fpswire.domain.metrics
 
+import kotlin.math.ceil
+
 data class FrameStats(
     val avgFps: Double,
     val onePercentLowFps: Double,
@@ -16,14 +18,18 @@ object FrameMetricsCalculator {
 
         val sortedDesc = deltasMs.sortedDescending()
         val avgFrameMs = deltasMs.average()
-        val p99FrameMs = sortedDesc[(sortedDesc.size * 0.01).toInt().coerceIn(0, sortedDesc.lastIndex)]
-        val p999FrameMs = sortedDesc[(sortedDesc.size * 0.001).toInt().coerceIn(0, sortedDesc.lastIndex)]
+
+        val onePercentCount = ceil(sortedDesc.size * 0.01).toInt().coerceIn(1, sortedDesc.size)
+        val zeroPointOnePercentCount = ceil(sortedDesc.size * 0.001).toInt().coerceIn(1, sortedDesc.size)
+
+        val onePercentFrameMs = sortedDesc.take(onePercentCount).average()
+        val zeroPointOnePercentFrameMs = sortedDesc.take(zeroPointOnePercentCount).average()
         val stutters = deltasMs.count { it >= stutterThresholdMs }
 
         return FrameStats(
             avgFps = 1000.0 / avgFrameMs,
-            onePercentLowFps = 1000.0 / p99FrameMs,
-            zeroPointOnePercentLowFps = 1000.0 / p999FrameMs,
+            onePercentLowFps = 1000.0 / onePercentFrameMs,
+            zeroPointOnePercentLowFps = 1000.0 / zeroPointOnePercentFrameMs,
             stutterCount = stutters
         )
     }
