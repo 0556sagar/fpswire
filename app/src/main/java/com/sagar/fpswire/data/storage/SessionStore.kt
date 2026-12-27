@@ -1,0 +1,96 @@
+package com.sagar.fpswire.data.storage
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class GameProfile(
+    val packageName: String,
+    val label: String,
+    val overlayPreset: String = "Pro",
+    val autoRecord: Boolean = true
+)
+
+data class SessionRecord(
+    val id: String,
+    val packageName: String,
+    val startTimeMs: Long,
+    val durationMs: Long,
+    val avgFps: Double?,
+    val onePercentLow: Double?,
+    val stutters: Int,
+    val throttleCount: Int,
+    val drainPctPerHour: Double?,
+    val avgWatts: Double?
+)
+
+object SessionStore {
+    private const val PREFS = "fpswire_store"
+    private const val KEY_SESSIONS = "sessions_json"
+    private const val KEY_PROFILES = "profiles_json"
+
+    fun saveSession(context: Context, session: SessionRecord) {
+        val list = loadSessions(context).toMutableList()
+        list.add(0, session)
+        val arr = JSONArray()
+        list.take(200).forEach { s ->
+            arr.put(JSONObject().apply {
+                put("id", s.id)
+                put("packageName", s.packageName)
+                put("startTimeMs", s.startTimeMs)
+                put("durationMs", s.durationMs)
+                put("avgFps", s.avgFps ?: JSONObject.NULL)
+                put("onePercentLow", s.onePercentLow ?: JSONObject.NULL)
+                put("stutters", s.stutters)
+                put("throttleCount", s.throttleCount)
+                put("drainPctPerHour", s.drainPctPerHour ?: JSONObject.NULL)
+                put("avgWatts", s.avgWatts ?: JSONObject.NULL)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_SESSIONS, arr.toString()).apply()
+    }
+
+    fun loadSessions(context: Context): List<SessionRecord> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SESSIONS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                SessionRecord(
+                    id = o.getString("id"),
+                    packageName = o.getString("packageName"),
+                    startTimeMs = o.getLong("startTimeMs"),
+                    durationMs = o.getLong("durationMs"),
+                    avgFps = if (o.isNull("avgFps")) null else o.getDouble("avgFps"),
+                    onePercentLow = if (o.isNull("onePercentLow")) null else o.getDouble("onePercentLow"),
+                    stutters = o.optInt("stutters", 0),
+                    throttleCount = o.optInt("throttleCount", 0),
+                    drainPctPerHour = if (o.isNull("drainPctPerHour")) null else o.getDouble("drainPctPerHour"),
+                    avgWatts = if (o.isNull("avgWatts")) null else o.getDouble("avgWatts")
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun exportBackupJson(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return JSONObject().apply {
+            put("version", 1)
+            put("sessions", JSONArray(prefs.getString(KEY_SESSIONS, "[]")))
+            put("profiles", JSONArray(prefs.getString(KEY_PROFILES, "[]")))
+        }.toString(2)
+    }
+
+    fun importBackupJson(context: Context, json: String): Boolean = runCatching {
+        val obj = JSONObject(json)
+        val sessions = obj.optJSONArray("sessions")?.toString() ?: "[]"
+        val profiles = obj.optJSONArray("profiles")?.toString() ?: "[]"
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_SESSIONS, sessions)
+            .putString(KEY_PROFILES, profiles)
+            .apply()
+        true
+    }.getOrDefault(false)
+}
