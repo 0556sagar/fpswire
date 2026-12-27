@@ -8,14 +8,18 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
+import com.sagar.fpswire.data.storage.GameProfile
+import com.sagar.fpswire.data.storage.SessionRecord
+import com.sagar.fpswire.data.storage.SessionStore
 import com.sagar.fpswire.data.telemetry.RootMetricSource
+import com.sagar.fpswire.data.telemetry.TelemetrySnapshot
+import com.sagar.fpswire.domain.metrics.FrameMetricsCalculator
 import com.sagar.fpswire.domain.metrics.ThermalThrottlingDetector
 import com.sagar.fpswire.domain.metrics.ThrottleSample
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +38,12 @@ class FpsOverlayService : Service() {
     private val metricSource = RootMetricSource()
     private val throttleDetector = ThermalThrottlingDetector()
 
+    private var startMs = System.currentTimeMillis()
+    private val frameDeltas = mutableListOf<Long>()
+    private var lastFrameNs = 0L
+    private var gamePackage: String? = null
+    private var throttleCount = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -43,15 +53,9 @@ class FpsOverlayService : Service() {
 
         overlayView = TextView(this).apply {
             text = "FPS --"
-            setTextColor(Color.parseColor("#22E3FF"))
-            textSize = 13f
+            setTextColor(Color.WHITE)
             typeface = Typeface.MONOSPACE
             setPadding(24, 12, 24, 12)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#CC0A0D10"))
-                cornerRadius = 24f
-                setStroke(2, Color.parseColor("#22E3FF"))
-            }
         }
 
         val params = WindowManager.LayoutParams(
@@ -67,12 +71,13 @@ class FpsOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 24
-            y = 120
+            x = OverlayConfig.prefs(this@FpsOverlayService).getInt("x", 24)
+            y = OverlayConfig.prefs(this@FpsOverlayService).getInt("y", 120)
         }
 
         enableDrag(params)
         windowManager.addView(overlayView, params)
+        LiveStats.running.value = true
         startPolling()
     }
 
@@ -92,9 +97,14 @@ class FpsOverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (OverlayConfig.load(this).locked) return@setOnTouchListener true
                     params.x = initialX + (event.rawX - touchX).roundToInt()
                     params.y = initialY + (event.rawY - touchY).roundToInt()
                     windowManager.updateViewLayout(overlayView, params)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    OverlayConfig.prefs(this).edit().putInt("x", params.x).putInt("y", params.y).apply()
                     true
                 }
                 else -> false
@@ -106,29 +116,64 @@ class FpsOverlayService : Service() {
         serviceScope.launch {
             while (isActive) {
                 val snap = metricSource.readSnapshot()
-                val maxTemp = snap.thermalZonesC.values.maxOrNull()
-                val maxClock = snap.cpuClocksKhz.values.maxOrNull()
                 val throttle = throttleDetector.evaluate(
                     ThrottleSample(
                         timestampMs = System.currentTimeMillis(),
                         fps = snap.fps,
-                        maxTempC = maxTemp,
-                        maxCpuClockKhz = maxClock
+                        maxTempC = Thermals.cpu(snap.thermalZonesC),
+                        maxCpuClockKhz = snap.cpuClocksKhz.values.maxOrNull()
                     )
                 )
+                if (throttle != null) throttleCount++
+                val profile = SessionStore.loadProfiles(this@FpsOverlayService)
+                    .associateBy { it.packageName }
+                if (snap.foregroundPackage != packageName) LiveStats.lastGame.value = snap
+                record(snap, profile)
 
-                val fpsStr = snap.fps?.let { "%.1f".format(it) } ?: "N/A"
-                val tempStr = maxTemp?.let { "%.0f°C".format(it) } ?: "N/A"
-                val gpuStr = snap.gpuLoadPercent?.let { "$it%" } ?: "N/A"
-                val flag = if (throttle != null) " [THROTTLE]" else ""
-
-                overlayView.text = "FPS $fpsStr | GPU $gpuStr | $tempStr$flag"
-                overlayView.setTextColor(
-                    Color.parseColor(if (throttle != null) "#FF4D5E" else "#22E3FF")
-                )
+                val base = OverlayConfig.load(this@FpsOverlayService)
+                val style = profile[snap.foregroundPackage]?.overlayPreset
+                val config = OverlayStyle.values().firstOrNull { it.name == style }
+                    ?.let { base.copy(style = it) } ?: base
+                OverlayRenderer.render(overlayView, config, OverlayFormatter.cells(snap, config.metrics))
                 delay(1000L)
             }
         }
+    }
+
+    private fun record(snap: TelemetrySnapshot, profiles: Map<String, GameProfile>) {
+        val pkg = snap.foregroundPackage ?: return
+        // With profiles, only those games with recording on; otherwise any other app.
+        val wanted = pkg != packageName && (profiles.isEmpty() || profiles[pkg]?.autoRecord == true)
+        if (pkg != gamePackage || !wanted) {
+            saveSession()
+            gamePackage = if (wanted) pkg else null
+            frameDeltas.clear()
+            throttleCount = 0
+            startMs = System.currentTimeMillis()
+            lastFrameNs = snap.frameTimestampsNs.lastOrNull() ?: 0L
+            return
+        }
+        val times = snap.frameTimestampsNs
+        times.zipWithNext().forEach { (a, b) ->
+            if (b > lastFrameNs && b - a < 1_000_000_000L) frameDeltas.add(b - a)
+        }
+        times.lastOrNull()?.let { lastFrameNs = it }
+    }
+
+    private fun saveSession() {
+        val timeline = frameDeltas.runningFold(0L) { t, d -> t + d }
+        val stats = FrameMetricsCalculator.compute(timeline) ?: return
+        val pkg = gamePackage ?: return
+        SessionStore.saveSession(
+            this,
+            SessionRecord(
+                id = startMs.toString(), packageName = pkg, startTimeMs = startMs,
+                durationMs = System.currentTimeMillis() - startMs,
+                avgFps = stats.avgFps, onePercentLow = stats.onePercentLowFps,
+                stutters = stats.stutterCount, throttleCount = throttleCount,
+                drainPctPerHour = null, avgWatts = null
+            )
+        )
     }
 
     private fun createNotification(): Notification {
@@ -158,6 +203,8 @@ class FpsOverlayService : Service() {
 
     override fun onDestroy() {
         serviceScope.cancel()
+        LiveStats.running.value = false
+        saveSession()
         if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
             windowManager.removeView(overlayView)
         }
