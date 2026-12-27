@@ -51,15 +51,24 @@ object SurfaceFlingerFpsParser {
         )
     }
 
-    suspend fun getActiveLayer(): String? {
-        val out = RootShellManager.exec("dumpsys SurfaceFlinger --list")
-        return out.lastOrNull { it.contains("SurfaceView") || it.contains("BLAST") }?.trim()
+    /** Android 14+ wraps names as RequestedLayerState{name parentId=..}. */
+    fun pickLayer(lines: List<String>, packageName: String?): String? {
+        val names = lines.map {
+            it.trim().removePrefix("RequestedLayerState{")
+                .substringBefore(" parentId=").substringBefore(" relativeParentId=").removeSuffix("}")
+        }
+        val own = if (packageName == null) names else names.filter { it.contains(packageName) }
+        return own.lastOrNull { it.contains("SurfaceView") && it.contains("BLAST") }
+            ?: own.lastOrNull { it.contains("SurfaceView") || it.contains("BLAST") }
     }
 
-    suspend fun readFps(method: SfMethod = SfMethod.LATENCY, layer: String? = null): SurfaceFlingerFrameData {
+    suspend fun getActiveLayer(packageName: String? = null): String? =
+        pickLayer(RootShellManager.exec("dumpsys SurfaceFlinger --list"), packageName)
+
+    suspend fun readFps(method: SfMethod = SfMethod.LATENCY, layer: String? = null, packageName: String? = null): SurfaceFlingerFrameData {
         return when (method) {
             SfMethod.LATENCY -> {
-                val targetLayer = layer ?: getActiveLayer() ?: return SurfaceFlingerFrameData(method, emptyList(), null)
+                val targetLayer = layer ?: getActiveLayer(packageName) ?: return SurfaceFlingerFrameData(method, emptyList(), null)
                 val out = RootShellManager.exec("dumpsys SurfaceFlinger --latency \"$targetLayer\"")
                 parseLatencyOutput(out)
             }

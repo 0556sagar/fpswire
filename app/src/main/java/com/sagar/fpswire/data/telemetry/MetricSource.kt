@@ -17,7 +17,10 @@ data class TelemetrySnapshot(
     val batteryVoltageV: Float?,
     val batteryTempC: Float? = null,
     val batteryLevelPct: Int? = null,
-    val isThrottling: Boolean = false
+    val isThrottling: Boolean = false,
+    val frameTimestampsNs: List<Long> = emptyList(),
+    val foregroundPackage: String? = null,
+    val graphicsApi: String? = null
 )
 
 data class ProbedPaths(

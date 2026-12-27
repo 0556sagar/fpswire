@@ -7,6 +7,14 @@ class RootMetricSource(
     private val sfMethod: SfMethod = SfMethod.LATENCY
 ) : MetricSource {
     private var cachedPaths: ProbedPaths? = null
+    private val apiCache = mutableMapOf<String, String>()
+
+    private suspend fun graphicsApi(pkg: String): String? = apiCache[pkg] ?: (
+        GraphicsApiParser.fromGpuDump(RootShellManager.exec("dumpsys gpu").joinToString("\n"), pkg)
+            ?: GraphicsApiParser.fromGfxInfo(
+                RootShellManager.exec("dumpsys gfxinfo $pkg | grep Pipeline").joinToString("\n")
+            )
+        )?.also { apiCache[pkg] = it }
 
     override suspend fun probePaths(): ProbedPaths {
         cachedPaths?.let { return it }
@@ -73,10 +81,26 @@ class RootMetricSource(
             ?.toIntOrNull()
 
         val gpuLoad = paths.gpuLoadPath?.let { path ->
-            RootShellManager.readFile(path)?.split(Regex("\\s+"))?.firstOrNull()?.toIntOrNull()
+            val parts = RootShellManager.readFile(path)?.split(Regex("\\s+")).orEmpty()
+            val first = parts.firstOrNull()?.toLongOrNull()
+            if (path.endsWith("gpubusy")) {
+                // KGSL reports "busy total"
+                val total = parts.getOrNull(1)?.toLongOrNull()
+                if (first != null && total != null && total > 0) (first * 100 / total).toInt() else null
+            } else first?.toInt()
         }
 
-        val sfData = SurfaceFlingerFpsParser.readFps(sfMethod)
+        val mem = RootShellManager.exec("cat /proc/meminfo").associate { line ->
+            line.substringBefore(':') to line.substringAfter(':').trim().substringBefore(' ').toLongOrNull()
+        }
+        val ramTotal = mem["MemTotal"]?.div(1024)
+        val ramFree = mem["MemAvailable"]?.div(1024)
+
+        val foreground = RootShellManager
+            .exec("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
+            .firstOrNull()?.let { Regex(" ([A-Za-z0-9_.]+)/").find(it)?.groupValues?.get(1) }
+
+        val sfData = SurfaceFlingerFpsParser.readFps(sfMethod, packageName = foreground)
         val stats = FrameMetricsCalculator.compute(sfData.frameTimestampsNs)
 
         return TelemetrySnapshot(
@@ -93,7 +117,12 @@ class RootMetricSource(
             batteryCurrentMa = currentMa,
             batteryVoltageV = voltageV,
             batteryTempC = batteryTemp,
-            batteryLevelPct = batteryPct
+            batteryLevelPct = batteryPct,
+            ramTotalMb = ramTotal,
+            ramUsedMb = if (ramTotal != null && ramFree != null) ramTotal - ramFree else null,
+            frameTimestampsNs = sfData.frameTimestampsNs,
+            foregroundPackage = foreground,
+            graphicsApi = foreground?.let { graphicsApi(it) }
         )
     }
 }
