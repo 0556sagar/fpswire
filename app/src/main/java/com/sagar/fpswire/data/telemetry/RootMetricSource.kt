@@ -1,0 +1,99 @@
+package com.sagar.fpswire.data.telemetry
+
+import com.sagar.fpswire.data.root.RootShellManager
+import com.sagar.fpswire.domain.metrics.FrameMetricsCalculator
+
+class RootMetricSource(
+    private val sfMethod: SfMethod = SfMethod.LATENCY
+) : MetricSource {
+    private var cachedPaths: ProbedPaths? = null
+
+    override suspend fun probePaths(): ProbedPaths {
+        cachedPaths?.let { return it }
+
+        val candidatesGpuFreq = listOf(
+            "/proc/gpufreqv2/gpufreq_status",
+            "/proc/gpufreq/gpufreq_opp_dump",
+            "/sys/class/kgsl/kgsl-3d0/gpuclk"
+        )
+        val candidatesGpuLoad = listOf(
+            "/sys/kernel/ged/hal/gpu_utilization",
+            "/sys/class/kgsl/kgsl-3d0/gpubusy"
+        )
+
+        val gpuFreq = candidatesGpuFreq.firstOrNull { RootShellManager.readFile(it) != null }
+        val gpuLoad = candidatesGpuLoad.firstOrNull { RootShellManager.readFile(it) != null }
+
+        val thermalOut = RootShellManager.exec(
+            "for z in /sys/class/thermal/thermal_zone*; do echo \"\$z:\$(cat \$z/type 2>/dev/null)\"; done"
+        )
+        val thermals = mutableMapOf<String, String>()
+        for (line in thermalOut) {
+            val idx = line.indexOf(':')
+            if (idx > 0) {
+                val path = line.substring(0, idx).trim()
+                val type = line.substring(idx + 1).trim().ifEmpty { path.substringAfterLast('/') }
+                thermals[type] = "$path/temp"
+            }
+        }
+
+        return ProbedPaths(gpuFreq, gpuLoad, thermals).also { cachedPaths = it }
+    }
+
+    override suspend fun readSnapshot(): TelemetrySnapshot {
+        val paths = probePaths()
+
+        val clocks = mutableMapOf<Int, Long>()
+        val governors = mutableMapOf<Int, String>()
+        val cpuLines = RootShellManager.exec(
+            "for c in /sys/devices/system/cpu/cpu[0-9]*; do " +
+                "echo \"\$(basename \$c)|\$(cat \$c/cpufreq/scaling_cur_freq 2>/dev/null)|\$(cat \$c/cpufreq/scaling_governor 2>/dev/null)\"; " +
+                "done"
+        )
+        for (line in cpuLines) {
+            val parts = line.split("|")
+            val core = parts.getOrNull(0)?.removePrefix("cpu")?.toIntOrNull() ?: continue
+            parts.getOrNull(1)?.toLongOrNull()?.let { clocks[core] = it }
+            parts.getOrNull(2)?.takeIf { it.isNotBlank() }?.let { governors[core] = it }
+        }
+
+        val thermals = mutableMapOf<String, Float>()
+        for ((name, path) in paths.thermalZonePaths) {
+            val raw = RootShellManager.readFile(path)?.toFloatOrNull() ?: continue
+            thermals[name] = if (raw > 1000f) raw / 1000f else raw
+        }
+
+        val currentMa = RootShellManager.readFile("/sys/class/power_supply/battery/current_now")
+            ?.toFloatOrNull()?.let { it / 1000f }
+        val voltageV = RootShellManager.readFile("/sys/class/power_supply/battery/voltage_now")
+            ?.toFloatOrNull()?.let { it / 1_000_000f }
+        val batteryTemp = RootShellManager.readFile("/sys/class/power_supply/battery/temp")
+            ?.toFloatOrNull()?.let { it / 10f }
+        val batteryPct = RootShellManager.readFile("/sys/class/power_supply/battery/capacity")
+            ?.toIntOrNull()
+
+        val gpuLoad = paths.gpuLoadPath?.let { path ->
+            RootShellManager.readFile(path)?.split(Regex("\\s+"))?.firstOrNull()?.toIntOrNull()
+        }
+
+        val sfData = SurfaceFlingerFpsParser.readFps(sfMethod)
+        val stats = FrameMetricsCalculator.compute(sfData.frameTimestampsNs)
+
+        return TelemetrySnapshot(
+            timestampNs = System.nanoTime(),
+            fps = stats?.avgFps ?: sfData.estimatedFps,
+            onePercentLowFps = stats?.onePercentLowFps,
+            zeroPointOnePercentLowFps = stats?.zeroPointOnePercentLowFps,
+            stutterCount = stats?.stutterCount ?: 0,
+            cpuClocksKhz = clocks,
+            cpuGovernors = governors,
+            gpuClockMhz = null,
+            gpuLoadPercent = gpuLoad,
+            thermalZonesC = thermals,
+            batteryCurrentMa = currentMa,
+            batteryVoltageV = voltageV,
+            batteryTempC = batteryTemp,
+            batteryLevelPct = batteryPct
+        )
+    }
+}
