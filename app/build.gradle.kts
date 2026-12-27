@@ -58,5 +58,8 @@ dependencies {
     // libsu (KernelSU Next / Magisk / APatch)
     implementation("com.github.topjohnwu.libsu:core:6.0.0")
 
+    implementation("dev.rikka.shizuku:api:13.0.0")
+    implementation("dev.rikka.shizuku:provider:13.0.0")
+
     testImplementation("junit:junit:4.13.2")
 }
