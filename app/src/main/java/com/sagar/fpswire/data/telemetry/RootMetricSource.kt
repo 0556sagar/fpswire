@@ -6,6 +6,21 @@ import com.sagar.fpswire.domain.metrics.FrameMetricsCalculator
 class RootMetricSource(
     private val sfMethod: SfMethod = SfMethod.LATENCY
 ) : MetricSource {
+    private var timeStatsOn = false
+
+    private suspend fun timeStatsFps(pkg: String): Double? {
+        if (!timeStatsOn) {
+            RootShellManager.exec("dumpsys SurfaceFlinger --timestats -enable")
+            timeStatsOn = true
+            return null
+        }
+        val dump = RootShellManager.exec("dumpsys SurfaceFlinger --timestats -dump").joinToString("\n")
+        RootShellManager.exec("dumpsys SurfaceFlinger --timestats -clear")
+        val block = dump.split("layerName = ").drop(1)
+            .lastOrNull { pkg in it.substringBefore('\n') } ?: return null
+        return SurfaceFlingerFpsParser.parseTimeStatsOutput(block.lines()).estimatedFps
+    }
+
     private var cachedPaths: ProbedPaths? = null
     private val apiCache = mutableMapOf<String, String>()
 
@@ -105,7 +120,7 @@ class RootMetricSource(
 
         return TelemetrySnapshot(
             timestampNs = System.nanoTime(),
-            fps = stats?.avgFps ?: sfData.estimatedFps,
+            fps = stats?.avgFps ?: sfData.estimatedFps ?: foreground?.let { timeStatsFps(it) },
             onePercentLowFps = stats?.onePercentLowFps,
             zeroPointOnePercentLowFps = stats?.zeroPointOnePercentLowFps,
             stutterCount = stats?.stutterCount ?: 0,

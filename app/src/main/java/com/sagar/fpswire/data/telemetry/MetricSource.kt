@@ -20,7 +20,8 @@ data class TelemetrySnapshot(
     val isThrottling: Boolean = false,
     val frameTimestampsNs: List<Long> = emptyList(),
     val foregroundPackage: String? = null,
-    val graphicsApi: String? = null
+    val graphicsApi: String? = null,
+    val uiFpsOnly: Boolean = false
 )
 
 data class ProbedPaths(
