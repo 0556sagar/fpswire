@@ -49,6 +49,9 @@ import com.sagar.fpswire.data.storage.SessionStore
 import com.sagar.fpswire.overlay.FpsOverlayService
 import com.sagar.fpswire.ui.SettingsScreen
 import com.sagar.fpswire.ui.GamesScreen
+import com.sagar.fpswire.ui.SessionsScreen
+import com.sagar.fpswire.ui.FpsGraph
+import com.sagar.fpswire.ui.RootSetupButton
 import com.sagar.fpswire.overlay.LiveStats
 import androidx.compose.runtime.collectAsState
 import rikka.shizuku.Shizuku
@@ -85,6 +88,8 @@ private fun FPSWireScaffold(amoled: Boolean, onToggleAmoled: (Boolean) -> Unit) 
         Icons.Filled.History,
         Icons.Filled.Settings
     )
+
+    com.sagar.fpswire.ui.StartupDialogs()
 
     Scaffold(
         bottomBar = {
@@ -152,6 +157,8 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 shizuku = RootShellManager.isShizukuReady()
             }) { Text("Allow Shizuku") }
         }
+        FpsGraph()
+        if (rootGranted == true) RootSetupButton()
         Spacer(Modifier.height(24.dp))
         Button(onClick = {
             if (!Settings.canDrawOverlays(context)) {
@@ -174,36 +181,6 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
             }
         }) {
             Text(if (overlayRunning) "Stop Overlay" else "Start Overlay")
-        }
-    }
-}
-
-@Composable
-private fun SessionsScreen(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val sessions = remember { SessionStore.loadSessions(context) }
-
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Text("Sessions", style = MaterialTheme.typography.titleLarge, color = WireCyan)
-        Spacer(Modifier.height(12.dp))
-        if (sessions.isEmpty()) {
-            Text("No recorded sessions yet.", fontFamily = FontFamily.Monospace)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(sessions) { s ->
-                    Card(colors = CardDefaults.cardColors(containerColor = WireSurface), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(s.packageName, color = WireCyan)
-                            Text(
-                                "Avg: ${s.avgFps?.let { "%.1f".format(it) } ?: "N/A"} FPS | " +
-                                    "1%: ${s.onePercentLow?.let { "%.1f".format(it) } ?: "N/A"} | " +
-                                    "Stutters: ${s.stutters}",
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
