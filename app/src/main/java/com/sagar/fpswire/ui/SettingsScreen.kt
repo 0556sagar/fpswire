@@ -62,9 +62,23 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
                 update(config.copy(metrics = if (on) config.metrics + m else config.metrics - m))
             }
         }
+        Text("Order")
+        config.metrics.toList().forEachIndexed { i, m ->
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text(m.title)
+                TextButton(enabled = i > 0, onClick = {
+                    val list = config.metrics.toMutableList()
+                    list[i] = list[i - 1]
+                    list[i - 1] = m
+                    update(config.copy(metrics = list.toSet()))
+                }) { Text("Up") }
+            }
+        }
+        Toggle("Auto start on game launch", config.autoStart) { update(config.copy(autoStart = it)) }
         Toggle("Lock position", config.locked) { update(config.copy(locked = it)) }
         Toggle("Start on boot", config.startOnBoot) { update(config.copy(startOnBoot = it)) }
         Toggle("AMOLED Black Theme", amoled, onToggleAmoled)
+        ToolsSection()
         Text("FPSWire — Based on FPS Meter by rdevz-ph (MIT License).")
     }
 }
