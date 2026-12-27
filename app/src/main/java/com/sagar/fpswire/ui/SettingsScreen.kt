@@ -79,6 +79,8 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
         Toggle("Start on boot", config.startOnBoot) { update(config.copy(startOnBoot = it)) }
         Toggle("AMOLED Black Theme", amoled, onToggleAmoled)
         ToolsSection()
-        Text("FPSWire — Based on FPS Meter by rdevz-ph (MIT License).")
+        val web = androidx.compose.ui.platform.LocalUriHandler.current
+        Text("FPSWire", style = MaterialTheme.typography.titleMedium)
+        TextButton({ web.openUri("https://0556sagar.github.io/") }) { Text("0556sagar.github.io") }
     }
 }
