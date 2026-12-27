@@ -51,6 +51,26 @@ object SessionStore {
             .edit().putString(KEY_SESSIONS, arr.toString()).apply()
     }
 
+    fun deleteSession(context: Context, id: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = JSONArray(prefs.getString(KEY_SESSIONS, "[]"))
+        val kept = JSONArray()
+        for (i in 0 until old.length()) {
+            val o = old.getJSONObject(i)
+            if (o.getString("id") != id) kept.put(o)
+        }
+        prefs.edit().putString(KEY_SESSIONS, kept.toString()).apply()
+    }
+
+    fun toCsv(sessions: List<SessionRecord>): String =
+        "package,start_ms,duration_ms,avg_fps,one_percent_low,stutters,throttles,drain_pct_per_hour,avg_watts\n" +
+            sessions.joinToString("\n") { s ->
+                listOf(
+                    s.packageName, s.startTimeMs, s.durationMs, s.avgFps, s.onePercentLow,
+                    s.stutters, s.throttleCount, s.drainPctPerHour, s.avgWatts
+                ).joinToString(",") { it?.toString().orEmpty() }
+            }
+
     fun loadSessions(context: Context): List<SessionRecord> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_SESSIONS, null) ?: return emptyList()
