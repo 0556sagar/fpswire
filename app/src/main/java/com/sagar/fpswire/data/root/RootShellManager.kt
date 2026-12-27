@@ -1,6 +1,8 @@
 package com.sagar.fpswire.data.root
 
+import android.content.pm.PackageManager
 import com.topjohnwu.superuser.Shell
+import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -10,8 +12,23 @@ object RootShellManager {
     }
 
     suspend fun exec(cmd: String): List<String> = withContext(Dispatchers.IO) {
-        if (!isRootAvailable()) return@withContext emptyList()
+        if (!isRootAvailable()) return@withContext shizukuExec(cmd)
         runCatching { Shell.cmd(cmd).exec().out }.getOrDefault(emptyList())
+    }
+
+    fun isShizukuReady(): Boolean = runCatching {
+        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
+
+    private fun shizukuExec(cmd: String): List<String> {
+        if (!isShizukuReady()) return emptyList()
+        return runCatching {
+            val process = Shizuku.newProcess(arrayOf("sh", "-c", "$cmd 2>/dev/null"), null, null)
+            val lines = process.inputStream.bufferedReader().readLines()
+            process.waitFor()
+            process.destroy()
+            lines
+        }.getOrDefault(emptyList())
     }
 
     suspend fun readFile(path: String): String? = withContext(Dispatchers.IO) {
