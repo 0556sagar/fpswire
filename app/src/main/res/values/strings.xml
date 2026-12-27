@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FPSWire</string>
+    <string name="accessibility_desc">Detects foreground games to auto-start FPSWire monitoring and per-game overlay profiles.</string>
+</resources>
