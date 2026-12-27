@@ -9,7 +9,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +30,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +47,11 @@ import androidx.compose.ui.unit.sp
 import com.sagar.fpswire.data.root.RootShellManager
 import com.sagar.fpswire.data.storage.SessionStore
 import com.sagar.fpswire.overlay.FpsOverlayService
+import com.sagar.fpswire.ui.SettingsScreen
+import com.sagar.fpswire.ui.GamesScreen
+import com.sagar.fpswire.overlay.LiveStats
+import androidx.compose.runtime.collectAsState
+import rikka.shizuku.Shizuku
 import com.sagar.fpswire.ui.theme.FPSWireTheme
 import com.sagar.fpswire.ui.theme.WireCyan
 import com.sagar.fpswire.ui.theme.WireGood
@@ -110,7 +113,8 @@ private fun FPSWireScaffold(amoled: Boolean, onToggleAmoled: (Boolean) -> Unit) 
 private fun DashboardScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var rootGranted by remember { mutableStateOf<Boolean?>(null) }
-    var overlayRunning by remember { mutableStateOf(false) }
+    val overlayRunning by LiveStats.running.collectAsState()
+    val last by LiveStats.lastGame.collectAsState()
 
     LaunchedEffect(Unit) {
         rootGranted = RootShellManager.isRootAvailable()
@@ -123,7 +127,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
     ) {
         Text("FPSWire", style = MaterialTheme.typography.headlineLarge, color = WireCyan)
         Text(
-            text = "-- FPS",
+            text = last?.fps?.let { "%.0f FPS".format(it) } ?: "-- FPS",
             fontSize = 48.sp,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.padding(vertical = 16.dp)
@@ -139,6 +143,15 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
             null -> WireCyan
         }
         Text(statusText, color = statusColor)
+        last?.foregroundPackage?.let { Text("Last reading: $it") }
+        if (rootGranted == false) {
+            var shizuku by remember { mutableStateOf(RootShellManager.isShizukuReady()) }
+            Text(if (shizuku) "Shizuku ready" else "Start Shizuku, then allow access")
+            if (!shizuku) Button(onClick = {
+                runCatching { Shizuku.requestPermission(1) }
+                shizuku = RootShellManager.isShizukuReady()
+            }) { Text("Allow Shizuku") }
+        }
         Spacer(Modifier.height(24.dp))
         Button(onClick = {
             if (!Settings.canDrawOverlays(context)) {
@@ -152,31 +165,15 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
             val serviceIntent = Intent(context, FpsOverlayService::class.java)
             if (overlayRunning) {
                 context.stopService(serviceIntent)
-                overlayRunning = false
             } else {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(serviceIntent)
                 } else {
                     context.startService(serviceIntent)
                 }
-                overlayRunning = true
             }
         }) {
             Text(if (overlayRunning) "Stop Overlay" else "Start Overlay")
-        }
-    }
-}
-
-@Composable
-private fun GamesScreen(modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Text("Games & Per-Game Profiles", style = MaterialTheme.typography.titleLarge, color = WireCyan)
-        Spacer(Modifier.height(12.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = WireSurface), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("No game profiles configured yet.", fontFamily = FontFamily.Monospace)
-                Text("Foreground detection uses GameDetectAccessibilityService.", style = MaterialTheme.typography.bodySmall)
-            }
         }
     }
 }
@@ -208,28 +205,5 @@ private fun SessionsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SettingsScreen(
-    modifier: Modifier = Modifier,
-    amoled: Boolean,
-    onToggleAmoled: (Boolean) -> Unit
-) {
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Text("Settings", style = MaterialTheme.typography.titleLarge, color = WireCyan)
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("AMOLED Black Theme")
-            Switch(checked = amoled, onCheckedChange = onToggleAmoled)
-        }
-        Spacer(Modifier.height(16.dp))
-        Text("About", style = MaterialTheme.typography.titleMedium, color = WireCyan)
-        Text("FPSWire — Based on FPS Meter by rdevz-ph (MIT License).")
     }
 }
