@@ -74,6 +74,31 @@ object SessionStore {
         }.getOrDefault(emptyList())
     }
 
+    fun loadProfiles(context: Context): List<GameProfile> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_PROFILES, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                GameProfile(
+                    o.getString("packageName"), o.optString("label"),
+                    o.optString("overlayPreset"), o.optBoolean("autoRecord", true)
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveProfiles(context: Context, profiles: List<GameProfile>) {
+        val arr = JSONArray()
+        profiles.forEach { p ->
+            arr.put(JSONObject().put("packageName", p.packageName).put("label", p.label)
+                .put("overlayPreset", p.overlayPreset).put("autoRecord", p.autoRecord))
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_PROFILES, arr.toString()).apply()
+    }
+
     fun exportBackupJson(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return JSONObject().apply {
