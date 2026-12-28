@@ -3,7 +3,6 @@ package com.sagar.fpswire.data.telemetry
 data class TelemetrySnapshot(
     val timestampNs: Long,
     val fps: Double?,
-    val displayFps: Double? = null,
     val onePercentLowFps: Double? = null,
     val zeroPointOnePercentLowFps: Double? = null,
     val stutterCount: Int = 0,
@@ -22,7 +21,8 @@ data class TelemetrySnapshot(
     val frameTimestampsNs: List<Long> = emptyList(),
     val foregroundPackage: String? = null,
     val graphicsApi: String? = null,
-    val uiFpsOnly: Boolean = false
+    val uiFpsOnly: Boolean = false,
+    val displayFps: Double? = null
 )
 
 data class ProbedPaths(
