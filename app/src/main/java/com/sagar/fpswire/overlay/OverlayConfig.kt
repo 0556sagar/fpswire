@@ -15,7 +15,8 @@ data class OverlayConfig(
     val autoStart: Boolean = false,
     // Pass-through mode lets game touches reach controls beneath the overlay.
     // It temporarily disables dragging until turned off again.
-    val touchThrough: Boolean = false
+    val touchThrough: Boolean = false,
+    val showOnlyInGames: Boolean = true
 ) {
     fun save(c: Context) {
         prefs(c).edit().putString("style", style.name)
@@ -27,6 +28,7 @@ data class OverlayConfig(
             .putBoolean("boot", startOnBoot)
             .putBoolean("auto", autoStart)
             .putBoolean("touch_through", touchThrough)
+            .putBoolean("show_only_games", showOnlyInGames)
             .apply()
     }
 
@@ -53,7 +55,8 @@ data class OverlayConfig(
                 locked = p.getBoolean("locked", false),
                 startOnBoot = p.getBoolean("boot", false),
                 autoStart = p.getBoolean("auto", false),
-                touchThrough = p.getBoolean("touch_through", false)
+                touchThrough = p.getBoolean("touch_through", false),
+                showOnlyInGames = p.getBoolean("show_only_games", true)
             )
         }
     }
