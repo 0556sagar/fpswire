@@ -21,7 +21,8 @@ data class SessionRecord(
     val stutters: Int,
     val throttleCount: Int,
     val drainPctPerHour: Double?,
-    val avgWatts: Double?
+    val avgWatts: Double?,
+    val zeroPointOnePercentLow: Double? = null
 )
 
 object SessionStore {
@@ -45,6 +46,7 @@ object SessionStore {
                 put("throttleCount", s.throttleCount)
                 put("drainPctPerHour", s.drainPctPerHour ?: JSONObject.NULL)
                 put("avgWatts", s.avgWatts ?: JSONObject.NULL)
+                put("zeroPointOnePercentLow", s.zeroPointOnePercentLow ?: JSONObject.NULL)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -63,11 +65,11 @@ object SessionStore {
     }
 
     fun toCsv(sessions: List<SessionRecord>): String =
-        "package,start_ms,duration_ms,avg_fps,one_percent_low,stutters,throttles,drain_pct_per_hour,avg_watts\n" +
+        "package,start_ms,duration_ms,avg_fps,one_percent_low,zero_point_one_percent_low,stutters,throttles,drain_pct_per_hour,avg_watts\n" +
             sessions.joinToString("\n") { s ->
                 listOf(
                     s.packageName, s.startTimeMs, s.durationMs, s.avgFps, s.onePercentLow,
-                    s.stutters, s.throttleCount, s.drainPctPerHour, s.avgWatts
+                    s.zeroPointOnePercentLow, s.stutters, s.throttleCount, s.drainPctPerHour, s.avgWatts
                 ).joinToString(",") { it?.toString().orEmpty() }
             }
 
@@ -88,7 +90,8 @@ object SessionStore {
                     stutters = o.optInt("stutters", 0),
                     throttleCount = o.optInt("throttleCount", 0),
                     drainPctPerHour = if (o.isNull("drainPctPerHour")) null else o.getDouble("drainPctPerHour"),
-                    avgWatts = if (o.isNull("avgWatts")) null else o.getDouble("avgWatts")
+                    avgWatts = if (o.isNull("avgWatts")) null else o.getDouble("avgWatts"),
+                    zeroPointOnePercentLow = if (o.isNull("zeroPointOnePercentLow")) null else o.getDouble("zeroPointOnePercentLow")
                 )
             }
         }.getOrDefault(emptyList())
