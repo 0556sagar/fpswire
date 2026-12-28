@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -201,7 +202,7 @@ class FpsOverlayService : Service() {
             while (isActive) {
                 val current = LiveStats.lastGame.value
                 val pkg = current?.foregroundPackage
-                if (hasPrivilegedAccess && pkg != null && pkg != packageName) {
+                if (hasPrivilegedAccess && pkg != null && pkg == gamePackage) {
                     val data = runCatching { metricSource.readFrameData(pkg) }.getOrNull()
                     if (data != null && data.frameTimestampsNs.size >= 2) {
                         val stats = FrameMetricsCalculator.compute(data.frameTimestampsNs)
@@ -239,10 +240,14 @@ class FpsOverlayService : Service() {
         timestampsNs.lastOrNull()?.let { lastFrameNs = maxOf(lastFrameNs, it) }
     }
 
+    private fun isGameApplication(pkg: String): Boolean = runCatching {
+        packageManager.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_GAME
+    }.getOrDefault(false)
+
     private fun record(snap: TelemetrySnapshot, profiles: Map<String, GameProfile>) {
         val pkg = snap.foregroundPackage ?: return
         // With profiles, only those games with recording on; otherwise any other app.
-        val wanted = pkg != packageName && (profiles.isEmpty() || profiles[pkg]?.autoRecord == true)
+        val wanted = pkg != packageName && (profiles[pkg]?.autoRecord ?: isGameApplication(pkg))
         if (pkg != gamePackage || !wanted) {
             saveSession()
             gamePackage = if (wanted) pkg else null
