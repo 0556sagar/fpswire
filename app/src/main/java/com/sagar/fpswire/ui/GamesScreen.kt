@@ -63,11 +63,11 @@ fun GamesScreen(modifier: Modifier = Modifier) {
                         }
                         if (profile != null) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OverlayStyle.values().forEach { s ->
+                                OverlayStyle.values().filter { it != OverlayStyle.RTSS }.forEach { s ->
                                     FilterChip(
                                         selected = profile.overlayPreset == s.name,
                                         onClick = { change(profile.copy(overlayPreset = s.name)) },
-                                        label = { Text(if (s == OverlayStyle.PILL) "Default" else "RTSS") }
+                                        label = { Text(s.title) }
                                     )
                                 }
                             }
