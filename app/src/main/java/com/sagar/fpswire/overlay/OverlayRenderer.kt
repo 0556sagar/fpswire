@@ -1,68 +1,124 @@
 package com.sagar.fpswire.overlay
 
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 object OverlayRenderer {
-    private const val CYAN = 0xFF00E5FF.toInt()
-    private const val GREEN = 0xFF2BFF4E.toInt()
-    private const val ORANGE = 0xFFFF8C1A.toInt()
+    private data class Palette(
+        val accent: Int,
+        val value: Int,
+        val muted: Int,
+        val background: Int,
+        val border: Int,
+        val radiusDp: Float,
+        val horizontalPaddingDp: Int,
+        val verticalPaddingDp: Int,
+        val maxItems: Int,
+        val maxLines: Int
+    )
+
+    private const val CYAN = 0xFF52E8FF.toInt()
+    private const val AMBER = 0xFFFFD166.toInt()
+    private const val WHITE = 0xFFF5F7FA.toInt()
+
+    private fun dp(view: TextView, value: Int): Int =
+        (value * view.resources.displayMetrics.density).roundToInt()
 
     fun render(view: TextView, config: OverlayConfig, cells: List<Cell>) {
+        val style = if (config.style == OverlayStyle.RTSS) OverlayStyle.STACK else config.style
+        val palette = when (style) {
+            OverlayStyle.PILL -> Palette(CYAN, WHITE, 0xFF9FB5C0.toInt(), 0xFF0A151C.toInt(), 0xFF38D8EE.toInt(), 24f, 9, 4, 3, 1)
+            OverlayStyle.SLIM -> Palette(0xFF9BFFB0.toInt(), WHITE, 0xFFA7B3AC.toInt(), 0xFF0C1511.toInt(), 0xFF37D46A.toInt(), 10f, 7, 3, 3, 1)
+            OverlayStyle.STACK -> Palette(CYAN, WHITE, 0xFF91A7B3.toInt(), 0xFF0B1119.toInt(), 0xFF3B85A7.toInt(), 12f, 8, 5, 4, 2)
+            OverlayStyle.GLASS -> Palette(0xFFD6CBFF.toInt(), WHITE, 0xFFBEC3D7.toInt(), 0xFF1E1B39.toInt(), 0xFF8E83FF.toInt(), 22f, 10, 5, 3, 1)
+            OverlayStyle.HUD -> Palette(AMBER, 0xFFF9F1D9.toInt(), 0xFFC6B88D.toInt(), 0xFF1A1A13.toInt(), 0xFF9B8648.toInt(), 5f, 7, 3, 3, 1)
+            OverlayStyle.RTSS -> error("Legacy style is normalized above")
+        }
+
+        val chosen = cells.take(palette.maxItems)
         val out = SpannableStringBuilder()
-        fun add(text: String, color: Int) {
+        fun add(text: String, color: Int, bold: Boolean = false) {
             val start = out.length
             out.append(text)
             out.setSpan(ForegroundColorSpan(color), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (bold) out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
-        if (config.style == OverlayStyle.PILL) {
-            val (top, rest) = cells.partition { it.metric.ordinal <= Metric.FRAMETIME.ordinal }
-            val rows = listOf(top) + rest.chunked(4)
-            rows.filter { it.isNotEmpty() }.forEachIndexed { r, row ->
-                if (r > 0) out.append("\n")
-                row.forEachIndexed { i, c ->
-                    if (i > 0) add("  |  ", Color.GRAY)
-                    if (c.metric == Metric.API) {
-                        add(c.value, if (c.value == "VK") 0xFFFF5722.toInt() else 0xFF2F9BFF.toInt())
-                    } else {
-                        add(c.label + " ", CYAN)
-                        add(c.value, if (c.metric == Metric.FPS) GREEN else Color.WHITE)
+        fun compact(cell: Cell): String {
+            val label = if (cell.metric == Metric.FPS) "" else cell.label
+            return if (label.isEmpty()) cell.value else label + " " + cell.value
+        }
+
+        when (style) {
+            OverlayStyle.PILL -> {
+                chosen.forEachIndexed { i, cell ->
+                    if (i > 0) add("  ·  ", palette.muted)
+                    add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
+                }
+            }
+            OverlayStyle.SLIM -> {
+                chosen.forEachIndexed { i, cell ->
+                    if (i > 0) add(" / ", palette.muted)
+                    add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value)
+                }
+            }
+            OverlayStyle.STACK -> {
+                chosen.chunked(2).forEachIndexed { row, items ->
+                    if (row > 0) out.append("\n")
+                    items.forEachIndexed { i, cell ->
+                        if (i > 0) add("   ", palette.muted)
+                        add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
                     }
                 }
             }
-            view.gravity = Gravity.CENTER
-        } else {
-            val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else Build.HARDWARE
-            add(soc, Color.WHITE)
-            cells.forEach { c ->
-                out.append("\n")
-                add(c.label.padEnd(5), rtssColor(c.metric))
-                add(c.value, ORANGE)
+            OverlayStyle.GLASS -> {
+                chosen.forEachIndexed { i, cell ->
+                    if (i > 0) add("   ", palette.muted)
+                    add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value)
+                }
             }
-            view.gravity = Gravity.START
+            OverlayStyle.HUD -> {
+                chosen.forEachIndexed { i, cell ->
+                    if (i > 0) add(" | ", palette.muted)
+                    if (cell.metric == Metric.FPS) add("FPS ", palette.accent, true)
+                    add(cell.value, palette.value, true)
+                }
+            }
+            OverlayStyle.RTSS -> Unit
         }
 
         view.text = out
-        view.textSize = config.textSize
+        view.textSize = config.textSize.coerceIn(10f, 16f)
+        view.setTextColor(palette.value)
+        view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        view.includeFontPadding = false
+        view.maxLines = palette.maxLines
+        view.ellipsize = TextUtils.TruncateAt.END
+        view.gravity = if (style == OverlayStyle.HUD) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
+        view.setLineSpacing(0f, 0.92f)
+        view.setPadding(
+            dp(view, palette.horizontalPaddingDp),
+            dp(view, palette.verticalPaddingDp),
+            dp(view, palette.horizontalPaddingDp),
+            dp(view, palette.verticalPaddingDp)
+        )
+        view.maxWidth = (view.resources.displayMetrics.widthPixels * 0.48f).roundToInt()
         view.background = GradientDrawable().apply {
-            setColor(Color.argb((config.opacity * 255).toInt(), 10, 13, 16))
-            cornerRadius = if (config.style == OverlayStyle.PILL) 36f else 10f
+            val userAlpha = (config.opacity.coerceIn(0.12f, 0.65f) * 255).roundToInt()
+            val styleFactor = if (style == OverlayStyle.GLASS) 0.62f else if (style == OverlayStyle.SLIM) 0.78f else 1f
+            val baseAlpha = (userAlpha * styleFactor).roundToInt().coerceIn(18, 150)
+            setColor(Color.argb(baseAlpha, Color.red(palette.background), Color.green(palette.background), Color.blue(palette.background)))
+            cornerRadius = dp(view, palette.radiusDp.roundToInt()).toFloat()
+            setStroke(dp(view, 1), Color.argb(95, Color.red(palette.border), Color.green(palette.border), Color.blue(palette.border)))
         }
-    }
-
-    private fun rtssColor(m: Metric) = when (m) {
-        Metric.GPU_TEMP, Metric.GPU_LOAD -> GREEN
-        Metric.CPU_TEMP, Metric.CPU_CLOCK -> 0xFF2F9BFF.toInt()
-        Metric.SOC_TEMP -> CYAN
-        Metric.BATT_TEMP, Metric.BATT_LEVEL, Metric.WATTS -> ORANGE
-        Metric.RAM -> 0xFFC77DFF.toInt()
-        else -> 0xFFFF7A7A.toInt()
     }
 }
