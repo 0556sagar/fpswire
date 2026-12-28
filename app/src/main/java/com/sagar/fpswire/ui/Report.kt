@@ -16,7 +16,8 @@ object Report {
         fun n(v: Double?) = v?.let { "%.1f".format(it) } ?: "N/A"
         return listOf(
             s.packageName, "Avg FPS: ${n(s.avgFps)}", "1% low: ${n(s.onePercentLow)}",
-            "Stutters: ${s.stutters}", "Duration: ${s.durationMs / 60000} min",
+            "0.1% low: ${n(s.zeroPointOnePercentLow)}", "Peak temperature: ${n(s.maxTemperatureC)} C",
+            "Stutters: ${s.stutters}", "Thermal throttle events: ${s.throttleCount}", "Duration: ${s.durationMs / 60000} min",
             "Drain: ${n(s.drainPctPerHour)} %/h", "Power: ${n(s.avgWatts)} W"
         )
     }
@@ -37,7 +38,7 @@ object Report {
     }
 
     fun card(context: Context, s: SessionRecord) {
-        val bitmap = Bitmap.createBitmap(640, 440, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(640, 600, Bitmap.Config.ARGB_8888)
         draw(Canvas(bitmap), s)
         val file = File(context.cacheDir, "fpswire-card.png")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -46,7 +47,7 @@ object Report {
 
     fun pdf(context: Context, s: SessionRecord) {
         val doc = PdfDocument()
-        val page = doc.startPage(PdfDocument.PageInfo.Builder(640, 440, 1).create())
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(640, 600, 1).create())
         draw(page.canvas, s)
         doc.finishPage(page)
         val file = File(context.cacheDir, "fpswire-report.pdf")
