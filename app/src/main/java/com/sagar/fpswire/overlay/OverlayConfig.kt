@@ -4,18 +4,28 @@ import android.content.Context
 
 data class OverlayConfig(
     val style: OverlayStyle = OverlayStyle.PILL,
-    val metrics: Set<Metric> = setOf(Metric.FPS, Metric.API, Metric.CPU_TEMP, Metric.GPU_TEMP, Metric.SOC_TEMP, Metric.BATT_TEMP),
-    val textSize: Float = 13f,
-    val opacity: Float = 0.8f,
+    // The default overlay is deliberately limited to three high-value readings.
+    val metrics: Set<Metric> = linkedSetOf(Metric.FPS, Metric.CPU_TEMP, Metric.GPU_TEMP),
+    val textSize: Float = 12f,
+    // Background opacity only; text stays crisp and readable.
+    val opacity: Float = 0.30f,
     val locked: Boolean = false,
     val startOnBoot: Boolean = false,
-    val autoStart: Boolean = false
+    val autoStart: Boolean = false,
+    // Pass-through mode lets game touches reach controls beneath the overlay.
+    // It temporarily disables dragging until turned off again.
+    val touchThrough: Boolean = false
 ) {
     fun save(c: Context) {
         prefs(c).edit().putString("style", style.name)
             .putString("order", metrics.joinToString(",") { it.name })
-            .putFloat("size", textSize).putFloat("opacity", opacity)
-            .putBoolean("locked", locked).putBoolean("boot", startOnBoot).putBoolean("auto", autoStart).apply()
+            .putFloat("size", textSize.coerceIn(10f, 16f))
+            .putFloat("opacity", opacity.coerceIn(0.12f, 0.65f))
+            .putBoolean("locked", locked)
+            .putBoolean("boot", startOnBoot)
+            .putBoolean("auto", autoStart)
+            .putBoolean("touch_through", touchThrough)
+            .apply()
     }
 
     companion object {
@@ -24,15 +34,23 @@ data class OverlayConfig(
         fun load(c: Context): OverlayConfig {
             val p = prefs(c)
             val d = OverlayConfig()
+            val savedStyle = p.getString("style", null)
             return OverlayConfig(
-                style = OverlayStyle.values().firstOrNull { it.name == p.getString("style", null) } ?: d.style,
+                // Keep old PILL/RTSS settings readable while mapping the old RTSS layout
+                // to the new compact stack rather than restoring a large overlay by surprise.
+                style = when (savedStyle) {
+                    "RTSS" -> OverlayStyle.STACK
+                    else -> OverlayStyle.values().firstOrNull { it.name == savedStyle && it != OverlayStyle.RTSS } ?: d.style
+                },
                 metrics = p.getString("order", null)?.split(",")
-                    ?.mapNotNull { n -> Metric.values().firstOrNull { it.name == n } }?.toSet() ?: d.metrics,
-                textSize = p.getFloat("size", d.textSize),
-                opacity = p.getFloat("opacity", d.opacity),
+                    ?.mapNotNull { n -> Metric.values().firstOrNull { it.name == n } }
+                    ?.toCollection(linkedSetOf()) ?: d.metrics,
+                textSize = p.getFloat("size", d.textSize).coerceIn(10f, 16f),
+                opacity = p.getFloat("opacity", d.opacity).coerceIn(0.12f, 0.65f),
                 locked = p.getBoolean("locked", false),
                 startOnBoot = p.getBoolean("boot", false),
-                autoStart = p.getBoolean("auto", false)
+                autoStart = p.getBoolean("auto", false),
+                touchThrough = p.getBoolean("touch_through", false)
             )
         }
     }
