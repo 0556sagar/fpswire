@@ -118,35 +118,45 @@ class FrameRateAccumulator(
 object FrameMetricsCalculator {
     /**
      * Exact rolling-window statistics for the small SurfaceFlinger frame buffer.
-     * Does not allocate the long-session histogram on every 450 ms live sample.
+     * Uses a primitive LongArray and an in-place sort; it does not allocate the
+     * long-session histogram on every 450 ms live sample.
      */
     fun compute(frameTimestampsNs: List<Long>): FrameStats? {
         if (frameTimestampsNs.size < 2) return null
 
-        val intervals = ArrayList<Long>(frameTimestampsNs.size - 1)
+        val intervals = LongArray(frameTimestampsNs.size - 1)
+        var count = 0
         var totalNs = 0L
         var stutters = 0
 
-        frameTimestampsNs.zipWithNext { first, second ->
+        for (index in 0 until frameTimestampsNs.lastIndex) {
+            val first = frameTimestampsNs[index]
+            val second = frameTimestampsNs[index + 1]
             val interval = second - first
             if (interval in 1L..1_000_000_000L) {
-                intervals.add(interval)
+                intervals[count++] = interval
                 totalNs += interval
                 if (interval >= 33_330_000L) stutters++
             }
         }
-        if (intervals.isEmpty() || totalNs <= 0L) return null
+        if (count == 0 || totalNs <= 0L) return null
 
-        val sortedSlowest = intervals.sortedDescending()
+        java.util.Arrays.sort(intervals, 0, count)
+
         fun percentileLow(fraction: Double): Double? {
-            if (sortedSlowest.size < ceil(1.0 / fraction).toInt()) return null
-            val count = ceil(sortedSlowest.size * fraction).toInt().coerceAtLeast(1)
-            val selectedTime = sortedSlowest.take(count).sumOf { it.toDouble() }
-            return if (selectedTime > 0.0) count * 1_000_000_000.0 / selectedTime else null
+            if (count < ceil(1.0 / fraction).toInt()) return null
+            val selectedCount = ceil(count * fraction).toInt().coerceAtLeast(1)
+            var selectedTimeNs = 0L
+            for (offset in 0 until selectedCount) {
+                selectedTimeNs += intervals[count - 1 - offset]
+            }
+            return if (selectedTimeNs > 0L) {
+                selectedCount.toDouble() * 1_000_000_000.0 / selectedTimeNs
+            } else null
         }
 
         return FrameStats(
-            avgFps = intervals.size.toDouble() * 1_000_000_000.0 / totalNs,
+            avgFps = count.toDouble() * 1_000_000_000.0 / totalNs,
             onePercentLowFps = percentileLow(0.01),
             zeroPointOnePercentLowFps = percentileLow(0.001),
             stutterCount = stutters
