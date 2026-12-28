@@ -151,15 +151,19 @@ class FpsOverlayService : Service() {
                 val privileged = RootShellManager.isRootAvailable() || RootShellManager.isShizukuReady()
                 val raw = metricSource.readSnapshot()
                 val snap = if (privileged) raw else fallback.fill(raw)
-                val throttle = throttleDetector.evaluate(
-                    ThrottleSample(
-                        timestampMs = System.currentTimeMillis(),
-                        fps = snap.fps,
-                        maxTempC = Thermals.cpu(snap.thermalZonesC),
-                        maxCpuClockKhz = snap.cpuClocksKhz.values.maxOrNull()
-                    )
-                )
-                if (throttle != null) throttleCount++
+                val hottestThermal = listOf(
+                    Thermals.cpu(snap.thermalZonesC),
+                    Thermals.gpu(snap.thermalZonesC),
+                    Thermals.soc(snap.thermalZonesC)
+                ).filterNotNull().maxOrNull()
+                if (throttleDetector.evaluate(
+                        ThrottleSample(
+                            timestampMs = System.currentTimeMillis(),
+                            fps = snap.fps,
+                            maxTempC = hottestThermal,
+                            maxCpuClockKhz = snap.cpuClocksKhz.values.maxOrNull()
+                        )
+                    ) != null) throttleCount++
                 val profile = SessionStore.loadProfiles(this@FpsOverlayService)
                     .associateBy { it.packageName }
                 if (snap.foregroundPackage != packageName) LiveStats.lastGame.value = snap
@@ -209,9 +213,13 @@ class FpsOverlayService : Service() {
         if (ma != null && v != null) watts.add(abs(ma) * v / 1000.0)
         val times = snap.frameTimestampsNs
         times.zipWithNext().forEach { (a, b) ->
-            if (b > lastFrameNs && b - a < 1_000_000_000L) frameDeltas.add(b - a)
+            if (b > lastFrameNs) {
+                val intervalStart = maxOf(a, lastFrameNs)
+                val intervalNs = b - intervalStart
+                if (intervalNs > 0L && intervalNs < 1_000_000_000L) frameDeltas.add(intervalNs)
+            }
         }
-        times.lastOrNull()?.let { lastFrameNs = it }
+        times.lastOrNull()?.let { lastFrameNs = maxOf(lastFrameNs, it) }
     }
 
     private fun updateMaxTemperature(snap: TelemetrySnapshot) {
