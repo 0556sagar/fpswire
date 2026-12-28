@@ -1,5 +1,6 @@
 package com.sagar.fpswire.data.telemetry
 
+import android.os.SystemClock
 import com.sagar.fpswire.data.root.RootShellManager
 import com.sagar.fpswire.domain.metrics.FrameMetricsCalculator
 
@@ -22,6 +23,36 @@ class RootMetricSource(
     }
 
     private var cachedPaths: ProbedPaths? = null
+    // --latency returns a rolling frame-timestamp buffer. Cache the game layer
+    // instead of running "dumpsys SurfaceFlinger --list" on every poll.
+    private var cachedLayerPackage: String? = null
+    private var cachedLayerName: String? = null
+    private var lastLayerProbeMs = 0L
+
+    private suspend fun readSurfaceFlinger(pkg: String?): SurfaceFlingerFrameData {
+        if (sfMethod != SfMethod.LATENCY) {
+            return SurfaceFlingerFpsParser.readFps(sfMethod, packageName = pkg)
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (cachedLayerName == null || cachedLayerPackage != pkg || now - lastLayerProbeMs >= 15_000L) {
+            cachedLayerName = SurfaceFlingerFpsParser.getActiveLayer(pkg)
+            cachedLayerPackage = pkg
+            lastLayerProbeMs = now
+        }
+        var data = SurfaceFlingerFpsParser.readFps(sfMethod, layer = cachedLayerName, packageName = pkg)
+        // A game can recreate its SurfaceView when switching graphics modes or rotating.
+        // Retry layer discovery at a bounded rate if the cached layer stops producing frames.
+        if (data.frameTimestampsNs.isEmpty() && now - lastLayerProbeMs >= 2_000L) {
+            val refreshed = SurfaceFlingerFpsParser.getActiveLayer(pkg)
+            lastLayerProbeMs = now
+            if (refreshed != cachedLayerName) {
+                cachedLayerName = refreshed
+                cachedLayerPackage = pkg
+                data = SurfaceFlingerFpsParser.readFps(sfMethod, layer = cachedLayerName, packageName = pkg)
+            }
+        }
+        return data
+    }
     private val apiCache = mutableMapOf<String, String>()
 
     private suspend fun graphicsApi(pkg: String): String? = apiCache[pkg] ?: (
@@ -115,7 +146,7 @@ class RootMetricSource(
             .exec("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
             .firstOrNull()?.let { Regex(" ([A-Za-z0-9_.]+)/").find(it)?.groupValues?.get(1) }
 
-        val sfData = SurfaceFlingerFpsParser.readFps(sfMethod, packageName = foreground)
+        val sfData = readSurfaceFlinger(foreground)
         val stats = FrameMetricsCalculator.compute(sfData.frameTimestampsNs)
 
         return TelemetrySnapshot(
