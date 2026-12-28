@@ -41,6 +41,8 @@ class FpsOverlayService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var windowManager: WindowManager
     private lateinit var overlayView: TextView
+    private var overlayParams: WindowManager.LayoutParams? = null
+    private var currentTouchThrough: Boolean? = null
     private val metricSource = RootMetricSource()
     private val throttleDetector = ThermalThrottlingDetector()
 
@@ -65,7 +67,8 @@ class FpsOverlayService : Service() {
             text = "FPS --"
             setTextColor(Color.WHITE)
             typeface = Typeface.MONOSPACE
-            setPadding(24, 12, 24, 12)
+            includeFontPadding = false
+            setPadding(dp(9), dp(4), dp(9), dp(4))
         }
 
         val params = WindowManager.LayoutParams(
@@ -81,14 +84,28 @@ class FpsOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = OverlayConfig.prefs(this@FpsOverlayService).getInt("x", 24)
-            y = OverlayConfig.prefs(this@FpsOverlayService).getInt("y", 120)
+            x = OverlayConfig.prefs(this@FpsOverlayService).getInt("x", dp(14))
+            y = OverlayConfig.prefs(this@FpsOverlayService).getInt("y", dp(72))
         }
 
+        overlayParams = params
+        applyTouchMode(OverlayConfig.load(this).touchThrough, params)
         enableDrag(params)
         windowManager.addView(overlayView, params)
         LiveStats.running.value = true
         startPolling()
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).roundToInt()
+
+    private fun applyTouchMode(touchThrough: Boolean, params: WindowManager.LayoutParams) {
+        var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        if (touchThrough) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        params.flags = flags
+        currentTouchThrough = touchThrough
     }
 
     private fun enableDrag(params: WindowManager.LayoutParams) {
@@ -108,8 +125,10 @@ class FpsOverlayService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (OverlayConfig.load(this).locked) return@setOnTouchListener true
-                    params.x = initialX + (event.rawX - touchX).roundToInt()
-                    params.y = initialY + (event.rawY - touchY).roundToInt()
+                    val maxX = (resources.displayMetrics.widthPixels - overlayView.width).coerceAtLeast(0)
+                    val maxY = (resources.displayMetrics.heightPixels - overlayView.height).coerceAtLeast(0)
+                    params.x = (initialX + (event.rawX - touchX).roundToInt()).coerceIn(0, maxX)
+                    params.y = (initialY + (event.rawY - touchY).roundToInt()).coerceIn(0, maxY)
                     windowManager.updateViewLayout(overlayView, params)
                     true
                 }
@@ -146,6 +165,12 @@ class FpsOverlayService : Service() {
                 }
 
                 val base = OverlayConfig.load(this@FpsOverlayService)
+                overlayParams?.let { params ->
+                    if (currentTouchThrough != base.touchThrough) {
+                        applyTouchMode(base.touchThrough, params)
+                        runCatching { windowManager.updateViewLayout(overlayView, params) }
+                    }
+                }
                 val style = profile[snap.foregroundPackage]?.overlayPreset
                 val config = OverlayStyle.values().firstOrNull { it.name == style }
                     ?.let { base.copy(style = it) } ?: base
@@ -234,6 +259,7 @@ class FpsOverlayService : Service() {
         if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
             windowManager.removeView(overlayView)
         }
+        overlayParams = null
         super.onDestroy()
     }
 
