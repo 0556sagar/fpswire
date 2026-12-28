@@ -9,6 +9,7 @@ data class OverlayConfig(
     val textSize: Float = 12f,
     // Background opacity only; text stays crisp and readable.
     val opacity: Float = 0.30f,
+    val sizeScale: Float = 1.0f,
     val locked: Boolean = false,
     val startOnBoot: Boolean = false,
     val autoStart: Boolean = false,
@@ -21,6 +22,7 @@ data class OverlayConfig(
             .putString("order", metrics.joinToString(",") { it.name })
             .putFloat("size", textSize.coerceIn(10f, 16f))
             .putFloat("opacity", opacity.coerceIn(0.12f, 0.65f))
+            .putFloat("scale", sizeScale.coerceIn(0.75f, 1.25f))
             .putBoolean("locked", locked)
             .putBoolean("boot", startOnBoot)
             .putBoolean("auto", autoStart)
@@ -47,6 +49,7 @@ data class OverlayConfig(
                     ?.toCollection(linkedSetOf()) ?: d.metrics,
                 textSize = p.getFloat("size", d.textSize).coerceIn(10f, 16f),
                 opacity = p.getFloat("opacity", d.opacity).coerceIn(0.12f, 0.65f),
+                sizeScale = p.getFloat("scale", d.sizeScale).coerceIn(0.75f, 1.25f),
                 locked = p.getBoolean("locked", false),
                 startOnBoot = p.getBoolean("boot", false),
                 autoStart = p.getBoolean("auto", false),
