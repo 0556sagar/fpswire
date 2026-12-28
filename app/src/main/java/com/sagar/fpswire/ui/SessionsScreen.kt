@@ -28,7 +28,7 @@ private fun num(v: Double?) = v?.let { "%.1f".format(it) } ?: "N/A"
 
 private fun summary(s: SessionRecord) =
     "FPS ${num(s.avgFps)} | 1% ${num(s.onePercentLow)} | 0.1% ${num(s.zeroPointOnePercentLow)}\n" +
-        "Stutters ${s.stutters} | Throttle ${s.throttleCount}\n" +
+        "Peak temp ${s.maxTemperatureC?.let { "%.1f°C".format(it) } ?: "N/A"} | Stutters ${s.stutters} | Throttle ${s.throttleCount}\n" +
         "${s.durationMs / 60000} min | ${num(s.drainPctPerHour)} %/h | ${num(s.avgWatts)} W"
 
 @Composable
