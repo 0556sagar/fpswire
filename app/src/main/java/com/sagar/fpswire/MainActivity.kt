@@ -54,6 +54,7 @@ import com.sagar.fpswire.ui.SessionsScreen
 import com.sagar.fpswire.ui.FpsGraph
 import com.sagar.fpswire.ui.RootSetupButton
 import com.sagar.fpswire.overlay.LiveStats
+import com.sagar.fpswire.overlay.Thermals
 import androidx.compose.runtime.collectAsState
 import rikka.shizuku.Shizuku
 import com.sagar.fpswire.ui.theme.FPSWireTheme
@@ -228,6 +229,35 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
                 runCatching { Shizuku.requestPermission(1) }
                 shizuku = RootShellManager.isShizukuReady()
             }) { Text("Allow Shizuku") }
+        }
+
+        Text("Hardware telemetry", style = MaterialTheme.typography.titleMedium)
+        val thermalZones = last?.thermalZonesC.orEmpty()
+        val telemetryCards = listOf(
+            "CPU TEMP" to (Thermals.cpu(thermalZones)?.let { "%.1f°C".format(it) } ?: "N/A"),
+            "GPU TEMP" to (Thermals.gpu(thermalZones)?.let { "%.1f°C".format(it) } ?: "N/A"),
+            "SOC TEMP" to (Thermals.soc(thermalZones)?.let { "%.1f°C".format(it) } ?: "N/A"),
+            "CPU CLOCK" to (last?.cpuClocksKhz?.values?.maxOrNull()?.div(1000L)?.let { it.toString() + " MHz" } ?: "N/A"),
+            "GPU LOAD" to (last?.gpuLoadPercent?.let { it.toString() + "%" } ?: "N/A"),
+            "GPU CLOCK" to (last?.gpuClockMhz?.let { it.toString() + " MHz" } ?: "N/A"),
+            "RAM USED" to (last?.ramUsedMb?.let { "%.1f GB".format(it / 1024.0) } ?: "N/A"),
+            "BATTERY" to (last?.batteryLevelPct?.let { it.toString() + "%" } ?: "N/A"),
+            "BATTERY TEMP" to (last?.batteryTempC?.let { "%.1f°C".format(it) } ?: "N/A"),
+            "1% LOW" to (last?.onePercentLowFps?.let { "%.0f FPS".format(it) } ?: "N/A"),
+            "0.1% LOW" to (last?.zeroPointOnePercentLowFps?.let { "%.0f FPS".format(it) } ?: "N/A")
+        )
+        telemetryCards.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { (label, value) ->
+                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(value, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
 
         FpsGraph()
