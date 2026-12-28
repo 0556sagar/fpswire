@@ -3,6 +3,8 @@ package com.sagar.fpswire.data.telemetry
 import android.os.SystemClock
 import com.sagar.fpswire.data.root.RootShellManager
 import com.sagar.fpswire.domain.metrics.FrameMetricsCalculator
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class RootMetricSource(
     private val sfMethod: SfMethod = SfMethod.LATENCY
@@ -25,13 +27,14 @@ class RootMetricSource(
     private var cachedPaths: ProbedPaths? = null
     // --latency returns a rolling frame-timestamp buffer. Cache the game layer
     // instead of running "dumpsys SurfaceFlinger --list" on every poll.
+    private val frameReadMutex = Mutex()
     private var cachedLayerPackage: String? = null
     private var cachedLayerName: String? = null
     private var lastLayerProbeMs = 0L
 
-    private suspend fun readSurfaceFlinger(pkg: String?): SurfaceFlingerFrameData {
+    private suspend fun readSurfaceFlinger(pkg: String?): SurfaceFlingerFrameData = frameReadMutex.withLock {
         if (sfMethod != SfMethod.LATENCY) {
-            return SurfaceFlingerFpsParser.readFps(sfMethod, packageName = pkg)
+            return@withLock SurfaceFlingerFpsParser.readFps(sfMethod, packageName = pkg)
         }
         val now = SystemClock.elapsedRealtime()
         if (cachedLayerName == null || cachedLayerPackage != pkg || now - lastLayerProbeMs >= 15_000L) {
@@ -51,7 +54,7 @@ class RootMetricSource(
                 data = SurfaceFlingerFpsParser.readFps(sfMethod, layer = cachedLayerName, packageName = pkg)
             }
         }
-        return data
+        data
     }
     private val apiCache = mutableMapOf<String, String>()
 
@@ -93,6 +96,8 @@ class RootMetricSource(
 
         return ProbedPaths(gpuFreq, gpuLoad, thermals).also { cachedPaths = it }
     }
+
+    suspend fun readFrameData(packageName: String?): SurfaceFlingerFrameData = readSurfaceFlinger(packageName)
 
     override suspend fun readSnapshot(): TelemetrySnapshot {
         val paths = probePaths()
