@@ -12,9 +12,24 @@ class FrameTimeAccumulatorTest {
 
         val stats = accumulator.snapshot()
         assertEquals(185.0, stats!!.avgFps, 0.02)
-        assertEquals(185.0, stats.onePercentLowFps, 0.02)
-        assertEquals(185.0, stats.zeroPointOnePercentLowFps, 0.02)
+        assertEquals(185.0, stats.onePercentLowFps!!, 0.02)
+        assertEquals(185.0, stats.zeroPointOnePercentLowFps!!, 0.02)
         assertEquals(1_000L, accumulator.frameCount)
+    }
+
+    @Test
+    fun lowPercentilesWaitForEnoughSamples() {
+        val accumulator = FrameTimeAccumulator()
+        repeat(127) { accumulator.addIntervalNs(8_333_333L) }
+
+        val shortWindow = accumulator.snapshot()!!
+        assertEquals(null, shortWindow.onePercentLowFps)
+        assertEquals(null, shortWindow.zeroPointOnePercentLowFps)
+
+        repeat(873) { accumulator.addIntervalNs(8_333_333L) }
+        val longWindow = accumulator.snapshot()!!
+        assertEquals(120.0, longWindow.onePercentLowFps!!, 0.02)
+        assertEquals(120.0, longWindow.zeroPointOnePercentLowFps!!, 0.02)
     }
 
     @Test
