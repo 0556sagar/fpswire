@@ -81,7 +81,7 @@ class RootMetricSource(
 
         val candidatesGpuFreq = listOf(
             "/proc/gpufreqv2/gpufreq_status",
-            "/proc/gpufreq/gpufreq_opp_dump",
+            // OPP dump is a table of supported frequencies, not the active clock.
             "/sys/class/kgsl/kgsl-3d0/gpuclk"
         )
         val candidatesGpuLoad = listOf(
@@ -143,13 +143,10 @@ class RootMetricSource(
             ?.toIntOrNull()
 
         val gpuLoad = paths.gpuLoadPath?.let { path ->
-            val parts = RootShellManager.readFile(path)?.split(Regex("\\s+")).orEmpty()
-            val first = parts.firstOrNull()?.toLongOrNull()
-            if (path.endsWith("gpubusy")) {
-                // KGSL reports "busy total"
-                val total = parts.getOrNull(1)?.toLongOrNull()
-                if (first != null && total != null && total > 0) (first * 100 / total).toInt() else null
-            } else first?.toInt()
+            GpuTelemetryParser.loadPercent(path, RootShellManager.readFile(path))
+        }
+        val gpuClockMhz = paths.gpuFreqPath?.let { path ->
+            GpuTelemetryParser.clockMhz(path, RootShellManager.readFile(path))
         }
 
         val mem = RootShellManager.exec("cat /proc/meminfo").associate { line ->
@@ -173,7 +170,7 @@ class RootMetricSource(
             stutterCount = stats?.stutterCount ?: 0,
             cpuClocksKhz = clocks,
             cpuGovernors = governors,
-            gpuClockMhz = null,
+            gpuClockMhz = gpuClockMhz,
             gpuLoadPercent = gpuLoad,
             thermalZonesC = thermals,
             batteryCurrentMa = currentMa,
