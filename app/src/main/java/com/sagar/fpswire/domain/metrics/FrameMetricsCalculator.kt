@@ -91,8 +91,8 @@ class FrameTimeAccumulator(
 
 object FrameMetricsCalculator {
     /**
-     * Calculates a rolling displayed-frame rate from SurfaceFlinger's actual
-     * presentation timestamps. Intervals over one second are discarded as
+     * Calculates rolling frame interval statistics for either render-ready
+     * or actual-present timestamps. Intervals over one second are discarded as
      * telemetry gaps rather than being treated as a single rendered frame.
      */
     fun compute(frameTimestampsNs: List<Long>): FrameStats? {
