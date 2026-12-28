@@ -5,8 +5,8 @@ import kotlin.math.min
 
 data class FrameStats(
     val avgFps: Double,
-    val onePercentLowFps: Double,
-    val zeroPointOnePercentLowFps: Double,
+    val onePercentLowFps: Double?,
+    val zeroPointOnePercentLowFps: Double?,
     val stutterCount: Int
 )
 
@@ -51,8 +51,8 @@ class FrameTimeAccumulator(
         if (frameCount == 0L || totalFrameTimeNs <= 0L) return null
         return FrameStats(
             avgFps = frameCount.toDouble() * 1_000_000_000.0 / totalFrameTimeNs,
-            onePercentLowFps = slowestFractionFps(0.01),
-            zeroPointOnePercentLowFps = slowestFractionFps(0.001),
+            onePercentLowFps = if (frameCount >= 100L) slowestFractionFps(0.01) else null,
+            zeroPointOnePercentLowFps = if (frameCount >= 1_000L) slowestFractionFps(0.001) else null,
             stutterCount = stutterCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         )
     }
@@ -95,12 +95,10 @@ object FrameMetricsCalculator {
      * presentation timestamps. Intervals over one second are discarded as
      * telemetry gaps rather than being treated as a single rendered frame.
      */
-    fun compute(frameTimestampsNs: List<Long>, stutterThresholdMs: Double = 33.33): FrameStats? {
+    fun compute(frameTimestampsNs: List<Long>): FrameStats? {
         if (frameTimestampsNs.size < 2) return null
 
-        val accumulator = FrameTimeAccumulator(
-            stutterThresholdNs = (stutterThresholdMs * 1_000_000.0).toLong()
-        )
+        val accumulator = FrameTimeAccumulator()
         frameTimestampsNs.zipWithNext { first, second ->
             if (second > first) accumulator.addIntervalNs(second - first)
         }
