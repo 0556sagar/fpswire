@@ -96,7 +96,8 @@ object OverlayRenderer {
             OverlayStyle.RTSS -> Unit
         }
 
-        view.text = out
+        val nextText = out.toString()
+        if (view.text.toString() != nextText) view.text = out
         view.textSize = (config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f))
         view.setTextColor(palette.value)
         view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -105,21 +106,27 @@ object OverlayRenderer {
         view.ellipsize = TextUtils.TruncateAt.END
         view.gravity = if (style == OverlayStyle.HUD) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
         view.setLineSpacing(0f, 0.92f)
-        view.setPadding(
-            dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt()),
-            dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt()),
-            dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt()),
-            dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt())
-        )
-        view.maxWidth = (view.resources.displayMetrics.widthPixels * 0.48f * config.sizeScale).roundToInt()
+        val horizontalPadding = dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt())
+        val verticalPadding = dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt())
+        val maxWidth = (view.resources.displayMetrics.widthPixels * 0.48f * config.sizeScale).roundToInt()
             .coerceAtMost((view.resources.displayMetrics.widthPixels * 0.58f).roundToInt())
-        view.background = GradientDrawable().apply {
-            val userAlpha = (config.opacity.coerceIn(0.12f, 0.65f) * 255).roundToInt()
-            val styleFactor = if (style == OverlayStyle.GLASS) 0.62f else if (style == OverlayStyle.SLIM) 0.78f else 1f
-            val baseAlpha = (userAlpha * styleFactor).roundToInt().coerceIn(18, 150)
-            setColor(Color.argb(baseAlpha, Color.red(palette.background), Color.green(palette.background), Color.blue(palette.background)))
-            cornerRadius = dp(view, palette.radiusDp.roundToInt()).toFloat()
-            setStroke(dp(view, 1), Color.argb(95, Color.red(palette.border), Color.green(palette.border), Color.blue(palette.border)))
+        val backgroundKey = listOf(style.name, config.opacity, config.sizeScale, palette.background, palette.border).joinToString(":")
+        if (view.tag != backgroundKey) {
+            if (view.paddingLeft != horizontalPadding || view.paddingTop != verticalPadding ||
+                view.paddingRight != horizontalPadding || view.paddingBottom != verticalPadding) {
+                view.setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
+            }
+            if (view.maxWidth != maxWidth) view.maxWidth = maxWidth
+            view.setLineSpacing(0f, 0.92f)
+            view.background = GradientDrawable().apply {
+                val userAlpha = (config.opacity.coerceIn(0.12f, 0.65f) * 255).roundToInt()
+                val styleFactor = if (style == OverlayStyle.GLASS) 0.62f else if (style == OverlayStyle.SLIM) 0.78f else 1f
+                val baseAlpha = (userAlpha * styleFactor).roundToInt().coerceIn(18, 150)
+                setColor(Color.argb(baseAlpha, Color.red(palette.background), Color.green(palette.background), Color.blue(palette.background)))
+                cornerRadius = dp(view, palette.radiusDp.roundToInt()).toFloat()
+                setStroke(dp(view, 1), Color.argb(95, Color.red(palette.border), Color.green(palette.border), Color.blue(palette.border)))
+            }
+            view.tag = backgroundKey
         }
     }
 }
