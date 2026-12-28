@@ -97,7 +97,7 @@ object OverlayRenderer {
         }
 
         view.text = out
-        view.textSize = config.textSize.coerceIn(10f, 16f)
+        view.textSize = (config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f))
         view.setTextColor(palette.value)
         view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         view.includeFontPadding = false
@@ -106,12 +106,13 @@ object OverlayRenderer {
         view.gravity = if (style == OverlayStyle.HUD) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
         view.setLineSpacing(0f, 0.92f)
         view.setPadding(
-            dp(view, palette.horizontalPaddingDp),
-            dp(view, palette.verticalPaddingDp),
-            dp(view, palette.horizontalPaddingDp),
-            dp(view, palette.verticalPaddingDp)
+            dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt()),
+            dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt()),
+            dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt()),
+            dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt())
         )
-        view.maxWidth = (view.resources.displayMetrics.widthPixels * 0.48f).roundToInt()
+        view.maxWidth = (view.resources.displayMetrics.widthPixels * 0.48f * config.sizeScale).roundToInt()
+            .coerceAtMost((view.resources.displayMetrics.widthPixels * 0.58f).roundToInt())
         view.background = GradientDrawable().apply {
             val userAlpha = (config.opacity.coerceIn(0.12f, 0.65f) * 255).roundToInt()
             val styleFactor = if (style == OverlayStyle.GLASS) 0.62f else if (style == OverlayStyle.SLIM) 0.78f else 1f
