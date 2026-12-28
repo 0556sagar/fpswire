@@ -7,7 +7,7 @@ import org.json.JSONObject
 data class GameProfile(
     val packageName: String,
     val label: String,
-    val overlayPreset: String = "Pro",
+    val overlayPreset: String = "PILL",
     val autoRecord: Boolean = true
 )
 
@@ -109,7 +109,7 @@ object SessionStore {
                 val o = arr.getJSONObject(i)
                 GameProfile(
                     o.getString("packageName"), o.optString("label"),
-                    o.optString("overlayPreset"), o.optBoolean("autoRecord", true)
+                    o.optString("overlayPreset", "PILL").let { preset -> if (preset in setOf("PILL", "SLIM", "STACK", "GLASS", "HUD")) preset else "PILL" }, o.optBoolean("autoRecord", true)
                 )
             }
         }.getOrDefault(emptyList())
