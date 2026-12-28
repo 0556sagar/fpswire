@@ -51,6 +51,7 @@ class FpsOverlayService : Service() {
     private var profilesByPackage: Map<String, GameProfile> = emptyMap()
     private var positionLocked = false
     private var frameBaselinePending = false
+    private var displayBaselinePending = false
     private var throttleActive = false
     private val gameCategoryCache = mutableMapOf<String, Boolean>()
     private val metricSource = RootMetricSource()
@@ -68,7 +69,7 @@ class FpsOverlayService : Service() {
     private var endLevel: Int? = null
     private var wattSum = 0.0
     private var wattSampleCount = 0L
-    private val fallback by lazy { AndroidFallback(this) }
+    private var fallback: AndroidFallback? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -165,7 +166,10 @@ class FpsOverlayService : Service() {
                 val privileged = RootShellManager.isRootAvailable() || RootShellManager.isShizukuReady()
                 hasPrivilegedAccess = privileged
                 val raw = metricSource.readSnapshot()
-                val snap = if (privileged) raw else fallback.fill(raw)
+                val snap = if (privileged) raw else {
+                    val fallbackMonitor = fallback ?: AndroidFallback(this@FpsOverlayService).also { fallback = it }
+                    fallbackMonitor.fill(raw)
+                }
                 val hottestThermal = listOf(
                     Thermals.cpu(snap.thermalZonesC),
                     Thermals.gpu(snap.thermalZonesC),
@@ -282,8 +286,13 @@ class FpsOverlayService : Service() {
         if (frameBaselinePending) {
             // Ignore old rolling-buffer records when a different app/game becomes foreground.
             lastReadyFrameNs = renderedTimestampsNs.lastOrNull() ?: 0L
-            lastDisplayFrameNs = displayedTimestampsNs.lastOrNull() ?: 0L
             frameBaselinePending = false
+        }
+        if (displayBaselinePending) {
+            if (displayedTimestampsNs.size >= 2) {
+                lastDisplayFrameNs = displayedTimestampsNs.last()
+                displayBaselinePending = false
+            }
             return
         }
 
@@ -320,6 +329,7 @@ class FpsOverlayService : Service() {
             frameAccumulator.reset()
             displayFrameAccumulator.reset()
             frameBaselinePending = wanted
+            displayBaselinePending = wanted
             wattSum = 0.0
             wattSampleCount = 0L
             throttleDetector.reset()
@@ -400,7 +410,7 @@ class FpsOverlayService : Service() {
 
     override fun onDestroy() {
         serviceScope.cancel()
-        fallback.stop()
+        fallback?.stop()
         LiveStats.running.value = false
         saveSession()
         if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
