@@ -95,59 +95,97 @@ class RootMetricSource(
 
     suspend fun readFrameData(packageName: String?): SurfaceFlingerFrameData = readSurfaceFlinger(packageName)
 
+    private fun shellQuote(value: String): String =
+        "'" + value.replace("'", "'\\''") + "'"
+
     override suspend fun readSnapshot(): TelemetrySnapshot {
         val paths = probePaths()
+        val script = buildString {
+            append(
+                "for c in /sys/devices/system/cpu/cpu[0-9]*; do " +
+                    "[ -d \"\$c\" ] || continue; " +
+                    "printf 'CPU|%s|%s|%s\\n' \"\$(basename \"\$c\")\" " +
+                    "\"\$(cat \"\$c/cpufreq/scaling_cur_freq\" 2>/dev/null)\" " +
+                    "\"\$(cat \"\$c/cpufreq/scaling_governor\" 2>/dev/null)\"; " +
+                    "done\\n"
+            )
+            paths.thermalZonePaths.forEach { (name, thermalPath) ->
+                append(
+                    "printf 'THERMAL|%s|%s\\n' ${shellQuote(name)} " +
+                        "\"\$(cat ${shellQuote(thermalPath)} 2>/dev/null)\"\\n"
+                )
+            }
+            if (paths.gpuFreqPath != null) {
+                append("printf 'GPU_FREQ|%s\\n' \"\$(cat ${shellQuote(paths.gpuFreqPath)} 2>/dev/null)\"\\n")
+            }
+            if (paths.gpuLoadPath != null) {
+                append("printf 'GPU_LOAD|%s\\n' \"\$(cat ${shellQuote(paths.gpuLoadPath)} 2>/dev/null)\"\\n")
+            }
+            append("printf 'BAT_CURRENT|%s\\n' \"\$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)\"\\n")
+            append("printf 'BAT_VOLTAGE|%s\\n' \"\$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)\"\\n")
+            append("printf 'BAT_TEMP|%s\\n' \"\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)\"\\n")
+            append("printf 'BAT_LEVEL|%s\\n' \"\$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)\"\\n")
+            append("grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null | while IFS= read -r line; do printf 'MEM|%s\\n' \"\$line\"; done\\n")
+            append(
+                "printf 'FOREGROUND|%s\\n' " +
+                    "\"\$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity')\"\\n"
+            )
+        }
 
+        val lines = RootShellManager.exec(script)
         val clocks = mutableMapOf<Int, Long>()
         val governors = mutableMapOf<Int, String>()
-        val cpuLines = RootShellManager.exec(
-            "for c in /sys/devices/system/cpu/cpu[0-9]*; do " +
-                "echo \"\$(basename \$c)|\$(cat \$c/cpufreq/scaling_cur_freq 2>/dev/null)|\$(cat \$c/cpufreq/scaling_governor 2>/dev/null)\"; " +
-                "done"
-        )
-        for (line in cpuLines) {
-            val parts = line.split("|")
-            val core = parts.getOrNull(0)?.removePrefix("cpu")?.toIntOrNull() ?: continue
-            parts.getOrNull(1)?.toLongOrNull()?.let { clocks[core] = it }
-            parts.getOrNull(2)?.takeIf { it.isNotBlank() }?.let { governors[core] = it }
-        }
-
         val thermals = mutableMapOf<String, Float>()
-        for ((name, path) in paths.thermalZonePaths) {
-            val raw = RootShellManager.readFile(path)?.toFloatOrNull() ?: continue
-            thermals[name] = if (raw > 1000f) raw / 1000f else raw
+        val mem = mutableMapOf<String, Long>()
+        var batteryCurrentMa: Float? = null
+        var batteryVoltageV: Float? = null
+        var batteryTempC: Float? = null
+        var batteryLevelPct: Int? = null
+        var gpuLoadPercent: Int? = null
+        var gpuClockMhz: Long? = null
+        var foreground: String? = null
+
+        for (line in lines) {
+            val parts = line.split("|", limit = 4)
+            when (parts.firstOrNull()) {
+                "CPU" -> {
+                    val core = parts.getOrNull(1)?.removePrefix("cpu")?.toIntOrNull()
+                    if (core != null) {
+                        parts.getOrNull(2)?.toLongOrNull()?.let { clocks[core] = it }
+                        parts.getOrNull(3)?.takeIf { it.isNotBlank() }?.let { governors[core] = it }
+                    }
+                }
+                "THERMAL" -> {
+                    val name = parts.getOrNull(1)
+                    val raw = parts.getOrNull(2)?.toFloatOrNull()
+                    if (name != null && raw != null) thermals[name] = if (raw > 1000f) raw / 1000f else raw
+                }
+                "GPU_FREQ" -> gpuClockMhz = GpuTelemetryParser.clockMhz(paths.gpuFreqPath.orEmpty(), parts.getOrNull(1))
+                "GPU_LOAD" -> gpuLoadPercent = GpuTelemetryParser.loadPercent(paths.gpuLoadPath.orEmpty(), parts.getOrNull(1))
+                "BAT_CURRENT" -> batteryCurrentMa = parts.getOrNull(1)?.toFloatOrNull()?.div(1000f)
+                "BAT_VOLTAGE" -> batteryVoltageV = parts.getOrNull(1)?.toFloatOrNull()?.div(1_000_000f)
+                "BAT_TEMP" -> batteryTempC = parts.getOrNull(1)?.toFloatOrNull()?.div(10f)
+                "BAT_LEVEL" -> batteryLevelPct = parts.getOrNull(1)?.toIntOrNull()
+                "MEM" -> {
+                    val value = parts.getOrNull(1).orEmpty()
+                    val key = value.substringBefore(":")
+                    val number = value.substringAfter(":").trim().substringBefore(" ").toLongOrNull()
+                    if (number != null) mem[key] = number
+                }
+                "FOREGROUND" -> {
+                    foreground = parts.getOrNull(1)?.let {
+                        Regex(" ([A-Za-z0-9_.]+)/").find(it)?.groupValues?.get(1)
+                    }
+                }
+            }
         }
 
-        val currentMa = RootShellManager.readFile("/sys/class/power_supply/battery/current_now")
-            ?.toFloatOrNull()?.let { it / 1000f }
-        val voltageV = RootShellManager.readFile("/sys/class/power_supply/battery/voltage_now")
-            ?.toFloatOrNull()?.let { it / 1_000_000f }
-        val batteryTemp = RootShellManager.readFile("/sys/class/power_supply/battery/temp")
-            ?.toFloatOrNull()?.let { it / 10f }
-        val batteryPct = RootShellManager.readFile("/sys/class/power_supply/battery/capacity")
-            ?.toIntOrNull()
-
-        val gpuLoad = paths.gpuLoadPath?.let { path ->
-            GpuTelemetryParser.loadPercent(path, RootShellManager.readFile(path))
-        }
-        val gpuClockMhz = paths.gpuFreqPath?.let { path ->
-            GpuTelemetryParser.clockMhz(path, RootShellManager.readFile(path))
-        }
-
-        val mem = RootShellManager.exec("cat /proc/meminfo").associate { line ->
-            line.substringBefore(':') to line.substringAfter(':').trim().substringBefore(' ').toLongOrNull()
-        }
         val ramTotal = mem["MemTotal"]?.div(1024)
-        val ramFree = mem["MemAvailable"]?.div(1024)
+        val ramAvailable = mem["MemAvailable"]?.div(1024)
 
-        val foreground = RootShellManager
-            .exec("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
-            .firstOrNull()?.let { Regex(" ([A-Za-z0-9_.]+)/").find(it)?.groupValues?.get(1) }
-
-        // Frame timestamps are sampled by the lightweight 450 ms sampler.
-        // Keep this full hardware pass free of a second SurfaceFlinger dump.
         return TelemetrySnapshot(
             timestampNs = System.nanoTime(),
+            // Frame timestamps are read by the dedicated high-rate sampler only.
             fps = null,
             onePercentLowFps = null,
             zeroPointOnePercentLowFps = null,
@@ -155,14 +193,14 @@ class RootMetricSource(
             cpuClocksKhz = clocks,
             cpuGovernors = governors,
             gpuClockMhz = gpuClockMhz,
-            gpuLoadPercent = gpuLoad,
+            gpuLoadPercent = gpuLoadPercent,
             thermalZonesC = thermals,
-            batteryCurrentMa = currentMa,
-            batteryVoltageV = voltageV,
-            batteryTempC = batteryTemp,
-            batteryLevelPct = batteryPct,
+            batteryCurrentMa = batteryCurrentMa,
+            batteryVoltageV = batteryVoltageV,
+            batteryTempC = batteryTempC,
+            batteryLevelPct = batteryLevelPct,
             ramTotalMb = ramTotal,
-            ramUsedMb = if (ramTotal != null && ramFree != null) ramTotal - ramFree else null,
+            ramUsedMb = if (ramTotal != null && ramAvailable != null) ramTotal - ramAvailable else null,
             frameTimestampsNs = emptyList(),
             foregroundPackage = foreground,
             graphicsApi = foreground?.let { graphicsApi(it) }
