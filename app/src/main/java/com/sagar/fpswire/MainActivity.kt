@@ -53,7 +53,7 @@ import com.sagar.fpswire.overlay.FpsOverlayService
 import com.sagar.fpswire.ui.SettingsScreen
 import com.sagar.fpswire.ui.GamesScreen
 import com.sagar.fpswire.ui.SessionsScreen
-import com.sagar.fpswire.ui.FpsGraph
+import com.sagar.fpswire.ui.HighRefreshFpsGraph
 import com.sagar.fpswire.ui.RootSetupButton
 import com.sagar.fpswire.overlay.LiveStats
 import com.sagar.fpswire.overlay.Thermals
@@ -262,7 +262,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
             }
         }
 
-        FpsGraph()
+        HighRefreshFpsGraph()
         if (rootGranted == true) RootSetupButton()
         Button(
             modifier = Modifier.fillMaxWidth(),
