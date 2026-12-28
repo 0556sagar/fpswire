@@ -106,6 +106,9 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
                 }) { Text("Up") }
             }
         }
+        Toggle("Show only in recognized games", config.showOnlyInGames) {
+            update(config.copy(showOnlyInGames = it))
+        }
         Toggle("Auto start on game launch", config.autoStart) { update(config.copy(autoStart = it)) }
         Toggle("Lock position", config.locked) { update(config.copy(locked = it)) }
         Toggle("Touch-through (game taps pass behind overlay)", config.touchThrough) {
