@@ -98,26 +98,30 @@ object OverlayRenderer {
 
         val nextText = out.toString()
         if (view.text.toString() != nextText) view.text = out
-        view.textSize = (config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f))
-        view.setTextColor(palette.value)
-        view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        view.includeFontPadding = false
-        view.maxLines = palette.maxLines
-        view.ellipsize = TextUtils.TruncateAt.END
-        view.gravity = if (style == OverlayStyle.HUD) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
-        view.setLineSpacing(0f, 0.92f)
+        val effectiveTextSize = config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f)
+        val gravity = if (style == OverlayStyle.HUD) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
         val horizontalPadding = dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt())
         val verticalPadding = dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt())
         val maxWidth = (view.resources.displayMetrics.widthPixels * 0.48f * config.sizeScale).roundToInt()
             .coerceAtMost((view.resources.displayMetrics.widthPixels * 0.58f).roundToInt())
-        val backgroundKey = listOf(style.name, config.opacity, config.sizeScale, palette.background, palette.border).joinToString(":")
+        val backgroundKey = listOf(
+            style.name, config.opacity, config.sizeScale, effectiveTextSize, palette.value,
+            palette.maxLines, gravity, palette.background, palette.border, maxWidth
+        ).joinToString(":")
         if (view.tag != backgroundKey) {
+            view.textSize = effectiveTextSize
+            view.setTextColor(palette.value)
+            view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            view.includeFontPadding = false
+            view.maxLines = palette.maxLines
+            view.ellipsize = TextUtils.TruncateAt.END
+            view.gravity = gravity
+            view.setLineSpacing(0f, 0.92f)
             if (view.paddingLeft != horizontalPadding || view.paddingTop != verticalPadding ||
                 view.paddingRight != horizontalPadding || view.paddingBottom != verticalPadding) {
                 view.setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
             }
             if (view.maxWidth != maxWidth) view.maxWidth = maxWidth
-            view.setLineSpacing(0f, 0.92f)
             view.background = GradientDrawable().apply {
                 val userAlpha = (config.opacity.coerceIn(0.12f, 0.65f) * 255).roundToInt()
                 val styleFactor = if (style == OverlayStyle.GLASS) 0.62f else if (style == OverlayStyle.SLIM) 0.78f else 1f
