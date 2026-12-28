@@ -168,7 +168,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
             UiStyle.PRO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Card(Modifier.weight(1f)) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("LIVE FPS", color = accent)
+                        Text(fpsTitle, color = accent)
                         Text(fps, fontSize = 36.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
@@ -182,7 +182,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
             }
             UiStyle.GLASS -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("LIVE SESSION  /  FPS", color = accent)
+                    Text(fpsTitle, color = accent)
                     Text(fps, fontSize = 58.sp, fontFamily = FontFamily.Monospace)
                     Text(last?.foregroundPackage ?: "No active game detected")
                 }
@@ -190,7 +190,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
             UiStyle.STUDIO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Card(Modifier.weight(1f)) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Frames per second", style = MaterialTheme.typography.labelMedium)
+                        Text(fpsTitle, style = MaterialTheme.typography.labelMedium)
                         Text(fps, fontSize = 38.sp, color = accent)
                     }
                 }
