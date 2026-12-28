@@ -4,10 +4,10 @@ FPSWire is a root-first Android FPS and hardware telemetry monitor. It supports 
 
 ## High-refresh FPS monitoring
 
-- FPS is calculated from SurfaceFlinger actual-present frame timestamps. The parser does not clamp values to 60, 120, 144 or 165 FPS.
-- A regression test covers 185 FPS and rates above it (including 240 FPS).
-- The detailed telemetry probe runs once per second. The lightweight SurfaceFlinger frame-window sampler runs at 250 ms so the compositor's rolling 128-frame latency buffer does not silently lose intervals during long gaming sessions.
-- 1% low, 0.1% low and stutter counts are calculated from frame intervals when the device exposes SurfaceFlinger timestamps.
+- Render-ready FPS is calculated from SurfaceFlinger's frameReadyTime timestamps; displayed FPS is calculated separately from actualPresentTime. The first is when a frame is ready to be presented, the second is when it became visible. This allows the app to show (for example) 185 render-ready FPS separately from a 120Hz display-present rate, instead of claiming the screen displayed 185 unique frames. The parser does not clamp values to 60, 120, 144 or 165 FPS.
+- Regression tests cover 185 render-ready FPS, 120 displayed FPS and rates above 185 FPS (including 240 FPS).
+- The detailed hardware telemetry pass runs every 2 seconds and batches CPU, GPU, thermal, battery, RAM and foreground reads in one shell command. The lightweight SurfaceFlinger frame-window sampler runs every 450 ms; Android's frame tracker keeps 128 records, so this interval leaves room for up to about 185 frames/second plus command latency.
+- 1% low, 0.1% low and stutter counts are calculated from frame intervals. The 1% low remains unavailable until at least 100 frame intervals exist; 0.1% low remains unavailable until at least 1,000 intervals exist, rather than presenting a single worst frame as a statistically meaningful 0.1% result.
 - The dashboard graph auto-scales in 60-FPS steps, so 185 FPS is shown on a 240-FPS range instead of being clipped by a fixed 120/180 scale. The measured rate is the rate reported by the Android compositor. It is not a promise that every phone can physically display 185 unique frames per second. A 120 Hz panel such as the POCO F3 GT cannot visibly refresh 185 times per second; the phone, game, Android frame-rate policy and compositor determine the rate that can actually be presented.
 
 If root/Shizuku access or the SurfaceFlinger layer is unavailable, the public-API fallback reports Android UI/display callback pace and labels it as UI FPS. That fallback is not game-render FPS.
