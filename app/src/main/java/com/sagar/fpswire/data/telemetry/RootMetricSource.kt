@@ -36,7 +36,7 @@ class RootMetricSource(
         var data = SurfaceFlingerFpsParser.readFps(sfMethod, layer = target, packageName = pkg)
         // A game can recreate its SurfaceView when switching graphics modes or rotating.
         // Retry layer discovery at a bounded rate if the cached layer stops producing frames.
-        if (data.frameTimestampsNs.isEmpty() && now - lastLayerProbeMs >= 2_000L) {
+        if (data.frameTimestampsNs.isEmpty() && data.frameReadyTimestampsNs.isEmpty() && now - lastLayerProbeMs >= 2_000L) {
             val refreshed = SurfaceFlingerFpsParser.getActiveLayer(pkg)
             lastLayerProbeMs = now
             if (refreshed != cachedLayerName) {
