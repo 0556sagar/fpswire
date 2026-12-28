@@ -135,6 +135,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
     val overlayRunning by LiveStats.running.collectAsState()
     val last by LiveStats.lastGame.collectAsState()
     val fps = last?.fps?.let { "%.0f".format(it) } ?: "--"
+    val fpsTitle = if (last?.uiFpsOnly == true) "UI FPS estimate" else "Render-ready FPS"
     val accent = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(Unit) { rootGranted = RootShellManager.isRootAvailable() }
@@ -160,7 +161,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
             UiStyle.CYBER -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("CURRENT FRAME RATE", color = accent, style = MaterialTheme.typography.labelMedium)
-                    Text("$fps FPS", fontSize = 48.sp, fontFamily = FontFamily.Monospace)
+                    Text("$fpsTitle: $fps", fontSize = 32.sp, fontFamily = FontFamily.Monospace)
                     Text(last?.foregroundPackage ?: "Waiting for game telemetry", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -206,7 +207,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
                         Text("FRAME TELEMETRY", color = accent)
                         Text("SYSTEM / 01", style = MaterialTheme.typography.labelSmall)
                     }
-                    Text("$fps FPS", fontSize = 34.sp, fontFamily = FontFamily.Monospace)
+                    Text("$fpsTitle: $fps", fontSize = 24.sp, fontFamily = FontFamily.Monospace)
                 }
             }
         }
@@ -245,6 +246,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
             "RAM USED" to (last?.ramUsedMb?.let { "%.1f GB".format(it / 1024.0) } ?: "N/A"),
             "BATTERY" to (last?.batteryLevelPct?.let { it.toString() + "%" } ?: "N/A"),
             "BATTERY TEMP" to (last?.batteryTempC?.let { "%.1f°C".format(it) } ?: "N/A"),
+            "DISPLAY FPS" to (last?.displayFps?.let { "%.0f FPS".format(it) } ?: "N/A"),
             "1% LOW" to (last?.onePercentLowFps?.let { "%.0f FPS".format(it) } ?: "N/A"),
             "0.1% LOW" to (last?.zeroPointOnePercentLowFps?.let { "%.0f FPS".format(it) } ?: "N/A")
         )
