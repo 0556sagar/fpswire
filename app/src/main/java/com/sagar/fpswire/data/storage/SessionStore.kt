@@ -67,7 +67,7 @@ object SessionStore {
     }
 
     fun toCsv(sessions: List<SessionRecord>): String =
-        "package,start_ms,duration_ms,avg_fps,one_percent_low,zero_point_one_percent_low,stutters,throttles,drain_pct_per_hour,avg_watts\n" +
+        "package,start_ms,duration_ms,avg_fps,one_percent_low,zero_point_one_percent_low,max_temperature_c,stutters,throttles,drain_pct_per_hour,avg_watts\n" +
             sessions.joinToString("\n") { s ->
                 listOf(
                     s.packageName, s.startTimeMs, s.durationMs, s.avgFps, s.onePercentLow,
