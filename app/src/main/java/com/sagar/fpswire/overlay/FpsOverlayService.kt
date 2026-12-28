@@ -43,6 +43,7 @@ class FpsOverlayService : Service() {
     private lateinit var overlayView: TextView
     private var overlayParams: WindowManager.LayoutParams? = null
     private var currentTouchThrough: Boolean? = null
+    private var hasPrivilegedAccess = false
     private val metricSource = RootMetricSource()
     private val throttleDetector = ThermalThrottlingDetector()
 
@@ -95,6 +96,7 @@ class FpsOverlayService : Service() {
         windowManager.addView(overlayView, params)
         LiveStats.running.value = true
         startPolling()
+        startFramePolling()
     }
 
     private fun dp(value: Int): Int =
@@ -149,6 +151,7 @@ class FpsOverlayService : Service() {
         serviceScope.launch {
             while (isActive) {
                 val privileged = RootShellManager.isRootAvailable() || RootShellManager.isShizukuReady()
+                hasPrivilegedAccess = privileged
                 val raw = metricSource.readSnapshot()
                 val snap = if (privileged) raw else fallback.fill(raw)
                 val hottestThermal = listOf(
@@ -188,6 +191,54 @@ class FpsOverlayService : Service() {
         }
     }
 
+    /**
+     * SurfaceFlinger retains a rolling buffer of only 128 presented frames.
+     * At 185 FPS that is about 0.69 seconds, so read just this light frame
+     * source every 250 ms; the full CPU/GPU/thermal probe stays at 1 second.
+     */
+    private fun startFramePolling() {
+        serviceScope.launch {
+            while (isActive) {
+                val current = LiveStats.lastGame.value
+                val pkg = current?.foregroundPackage
+                if (hasPrivilegedAccess && pkg != null && pkg != packageName) {
+                    val data = runCatching { metricSource.readFrameData(pkg) }.getOrNull()
+                    if (data != null && data.frameTimestampsNs.size >= 2) {
+                        val stats = FrameMetricsCalculator.compute(data.frameTimestampsNs)
+                        val fps = stats?.avgFps ?: data.estimatedFps
+                        if (LiveStats.lastGame.value?.foregroundPackage == pkg) {
+                            val latest = LiveStats.lastGame.value ?: current
+                            LiveStats.lastGame.value = latest.copy(
+                                fps = fps,
+                                onePercentLowFps = stats?.onePercentLowFps,
+                                zeroPointOnePercentLowFps = stats?.zeroPointOnePercentLowFps,
+                                stutterCount = stats?.stutterCount ?: latest.stutterCount,
+                                frameTimestampsNs = data.frameTimestampsNs
+                            )
+                        }
+                        recordFrameData(pkg, data.frameTimestampsNs)
+                        fps?.let {
+                            LiveStats.history.value = (LiveStats.history.value + it.toFloat()).takeLast(60)
+                        }
+                    }
+                }
+                delay(250L)
+            }
+        }
+    }
+
+    private fun recordFrameData(pkg: String, timestampsNs: List<Long>) {
+        if (pkg != gamePackage || timestampsNs.size < 2) return
+        timestampsNs.zipWithNext().forEach { (a, b) ->
+            if (b > lastFrameNs) {
+                val intervalStart = maxOf(a, lastFrameNs)
+                val intervalNs = b - intervalStart
+                if (intervalNs > 0L && intervalNs < 1_000_000_000L) frameDeltas.add(intervalNs)
+            }
+        }
+        timestampsNs.lastOrNull()?.let { lastFrameNs = maxOf(lastFrameNs, it) }
+    }
+
     private fun record(snap: TelemetrySnapshot, profiles: Map<String, GameProfile>) {
         val pkg = snap.foregroundPackage ?: return
         // With profiles, only those games with recording on; otherwise any other app.
@@ -211,15 +262,6 @@ class FpsOverlayService : Service() {
         val ma = snap.batteryCurrentMa
         val v = snap.batteryVoltageV
         if (ma != null && v != null) watts.add(abs(ma) * v / 1000.0)
-        val times = snap.frameTimestampsNs
-        times.zipWithNext().forEach { (a, b) ->
-            if (b > lastFrameNs) {
-                val intervalStart = maxOf(a, lastFrameNs)
-                val intervalNs = b - intervalStart
-                if (intervalNs > 0L && intervalNs < 1_000_000_000L) frameDeltas.add(intervalNs)
-            }
-        }
-        times.lastOrNull()?.let { lastFrameNs = maxOf(lastFrameNs, it) }
     }
 
     private fun updateMaxTemperature(snap: TelemetrySnapshot) {
