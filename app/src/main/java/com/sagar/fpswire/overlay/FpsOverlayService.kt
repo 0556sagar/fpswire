@@ -27,6 +27,7 @@ import com.sagar.fpswire.data.storage.SessionStore
 import com.sagar.fpswire.data.telemetry.RootMetricSource
 import com.sagar.fpswire.data.telemetry.TelemetrySnapshot
 import com.sagar.fpswire.domain.metrics.FrameTimeAccumulator
+import com.sagar.fpswire.domain.metrics.FrameMetricsCalculator
 import com.sagar.fpswire.domain.metrics.ThermalThrottlingDetector
 import com.sagar.fpswire.domain.metrics.ThrottleSample
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,7 @@ class FpsOverlayService : Service() {
     private var positionLocked = false
     private var frameBaselinePending = false
     private var throttleActive = false
+    private val gameCategoryCache = mutableMapOf<String, Boolean>()
     private val metricSource = RootMetricSource()
     private val throttleDetector = ThermalThrottlingDetector()
 
@@ -257,6 +259,7 @@ class FpsOverlayService : Service() {
                         fps?.let {
                             LiveStats.history.value = (LiveStats.history.value + it.toFloat()).takeLast(60)
                         }
+                        updateOverlay(LiveStats.lastGame.value ?: current)
                     }
                 }
                 delay(FRAME_POLL_INTERVAL_MS)
@@ -282,9 +285,11 @@ class FpsOverlayService : Service() {
         lastFrameNs = maxOf(lastFrameNs, newestTimestamp)
     }
 
-    private fun isGameApplication(pkg: String): Boolean = runCatching {
-        packageManager.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_GAME
-    }.getOrDefault(false)
+    private fun isGameApplication(pkg: String): Boolean = gameCategoryCache.getOrPut(pkg) {
+        runCatching {
+            packageManager.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_GAME
+        }.getOrDefault(false)
+    }
 
     private fun record(snap: TelemetrySnapshot, profiles: Map<String, GameProfile>) {
         val pkg = snap.foregroundPackage ?: return
