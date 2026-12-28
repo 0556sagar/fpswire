@@ -198,6 +198,7 @@ class FpsOverlayService : Service() {
                     LiveStats.lastGame.value = if (previous?.foregroundPackage == snap.foregroundPackage) {
                         snap.copy(
                             fps = previous.fps,
+                            displayFps = previous.displayFps,
                             onePercentLowFps = previous.onePercentLowFps,
                             zeroPointOnePercentLowFps = previous.zeroPointOnePercentLowFps,
                             stutterCount = previous.stutterCount,
@@ -288,12 +289,9 @@ class FpsOverlayService : Service() {
             lastReadyFrameNs = renderedTimestampsNs.lastOrNull() ?: 0L
             frameBaselinePending = false
         }
-        if (displayBaselinePending) {
-            if (displayedTimestampsNs.size >= 2) {
-                lastDisplayFrameNs = displayedTimestampsNs.last()
-                displayBaselinePending = false
-            }
-            return
+        if (displayBaselinePending && displayedTimestampsNs.size >= 2) {
+            lastDisplayFrameNs = displayedTimestampsNs.last()
+            displayBaselinePending = false
         }
 
         fun accumulateNewIntervals(accumulator: FrameTimeAccumulator, timestamps: List<Long>, last: Long): Long {
