@@ -22,7 +22,8 @@ data class SessionRecord(
     val throttleCount: Int,
     val drainPctPerHour: Double?,
     val avgWatts: Double?,
-    val zeroPointOnePercentLow: Double? = null
+    val zeroPointOnePercentLow: Double? = null,
+    val maxTemperatureC: Double? = null
 )
 
 object SessionStore {
@@ -47,6 +48,7 @@ object SessionStore {
                 put("drainPctPerHour", s.drainPctPerHour ?: JSONObject.NULL)
                 put("avgWatts", s.avgWatts ?: JSONObject.NULL)
                 put("zeroPointOnePercentLow", s.zeroPointOnePercentLow ?: JSONObject.NULL)
+                put("maxTemperatureC", s.maxTemperatureC ?: JSONObject.NULL)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -69,7 +71,7 @@ object SessionStore {
             sessions.joinToString("\n") { s ->
                 listOf(
                     s.packageName, s.startTimeMs, s.durationMs, s.avgFps, s.onePercentLow,
-                    s.zeroPointOnePercentLow, s.stutters, s.throttleCount, s.drainPctPerHour, s.avgWatts
+                    s.zeroPointOnePercentLow, s.maxTemperatureC, s.stutters, s.throttleCount, s.drainPctPerHour, s.avgWatts
                 ).joinToString(",") { it?.toString().orEmpty() }
             }
 
@@ -91,7 +93,8 @@ object SessionStore {
                     throttleCount = o.optInt("throttleCount", 0),
                     drainPctPerHour = if (o.isNull("drainPctPerHour")) null else o.getDouble("drainPctPerHour"),
                     avgWatts = if (o.isNull("avgWatts")) null else o.getDouble("avgWatts"),
-                    zeroPointOnePercentLow = if (o.isNull("zeroPointOnePercentLow")) null else o.getDouble("zeroPointOnePercentLow")
+                    zeroPointOnePercentLow = if (o.isNull("zeroPointOnePercentLow")) null else o.getDouble("zeroPointOnePercentLow"),
+                    maxTemperatureC = if (o.isNull("maxTemperatureC")) null else o.getDouble("maxTemperatureC")
                 )
             }
         }.getOrDefault(emptyList())
