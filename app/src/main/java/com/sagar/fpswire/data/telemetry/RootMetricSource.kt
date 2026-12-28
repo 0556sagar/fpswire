@@ -37,12 +37,19 @@ class RootMetricSource(
             return@withLock SurfaceFlingerFpsParser.readFps(sfMethod, packageName = pkg)
         }
         val now = SystemClock.elapsedRealtime()
-        if (cachedLayerName == null || cachedLayerPackage != pkg || now - lastLayerProbeMs >= 15_000L) {
+        val layerChangedApp = cachedLayerPackage != pkg
+        val missingLayerRetryDue = cachedLayerName == null && now - lastLayerProbeMs >= 3_000L
+        val regularRefreshDue = cachedLayerName != null && now - lastLayerProbeMs >= 15_000L
+        if (layerChangedApp || missingLayerRetryDue || regularRefreshDue) {
             cachedLayerName = SurfaceFlingerFpsParser.getActiveLayer(pkg)
             cachedLayerPackage = pkg
             lastLayerProbeMs = now
         }
-        var data = SurfaceFlingerFpsParser.readFps(sfMethod, layer = cachedLayerName, packageName = pkg)
+        // Do not call readFps with a null layer: it would re-run --list again.
+        val target = cachedLayerName
+            ?: return@withLock SurfaceFlingerFrameData(sfMethod, emptyList(), null)
+
+        var data = SurfaceFlingerFpsParser.readFps(sfMethod, layer = target, packageName = pkg)
         // A game can recreate its SurfaceView when switching graphics modes or rotating.
         // Retry layer discovery at a bounded rate if the cached layer stops producing frames.
         if (data.frameTimestampsNs.isEmpty() && now - lastLayerProbeMs >= 2_000L) {
@@ -51,7 +58,11 @@ class RootMetricSource(
             if (refreshed != cachedLayerName) {
                 cachedLayerName = refreshed
                 cachedLayerPackage = pkg
-                data = SurfaceFlingerFpsParser.readFps(sfMethod, layer = cachedLayerName, packageName = pkg)
+                data = if (refreshed == null) {
+                    SurfaceFlingerFrameData(sfMethod, emptyList(), null)
+                } else {
+                    SurfaceFlingerFpsParser.readFps(sfMethod, layer = refreshed, packageName = pkg)
+                }
             }
         }
         data
