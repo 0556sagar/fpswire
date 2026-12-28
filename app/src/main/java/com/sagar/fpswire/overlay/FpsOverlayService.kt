@@ -235,7 +235,7 @@ class FpsOverlayService : Service() {
     /**
      * SurfaceFlinger retains a rolling buffer of only 128 presented frames.
      * At 185 FPS that is about 0.69 seconds, so read just this light frame
-     * source every 250 ms; the full CPU/GPU/thermal probe stays at 1 second.
+     * source every 450 ms; full CPU/GPU/thermal probes run every 2 seconds.
      */
     private fun startFramePolling() {
         serviceScope.launch {
@@ -244,7 +244,7 @@ class FpsOverlayService : Service() {
                 val pkg = current?.foregroundPackage
                 if (hasPrivilegedAccess && pkg != null && pkg == activeGamePackage) {
                     val data = runCatching { metricSource.readFrameData(pkg) }.getOrNull()
-                    if (data != null && data.frameTimestampsNs.size >= 2) {
+                    if (data != null && (data.frameTimestampsNs.size >= 2 || data.frameReadyTimestampsNs.size >= 2)) {
                         val renderedFrames = data.frameReadyTimestampsNs
                             .takeIf { it.size >= 2 } ?: data.frameTimestampsNs
                         val renderStats = FrameMetricsCalculator.compute(renderedFrames)
