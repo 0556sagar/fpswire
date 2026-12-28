@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.sagar.fpswire.data.telemetry.TelemetrySnapshot
 import com.sagar.fpswire.overlay.*
+import com.sagar.fpswire.ui.theme.UiStyle
 
 private val sample = TelemetrySnapshot(
     timestampNs = 0, fps = 60.0, onePercentLowFps = 52.0,
@@ -31,13 +32,30 @@ private fun Toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit)
 }
 
 @Composable
-fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean) -> Unit) {
+fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean) -> Unit, uiStyle: UiStyle, onUiStyleChange: (UiStyle) -> Unit) {
     val context = LocalContext.current
     var config by remember { mutableStateOf(OverlayConfig.load(context)) }
     fun update(new: OverlayConfig) { config = new; new.save(context) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Preview (sample values)", style = MaterialTheme.typography.titleMedium)
+        Text("App appearance", style = MaterialTheme.typography.titleLarge)
+        Text("Choose a complete interface style. Your selection is saved automatically.", style = MaterialTheme.typography.bodySmall)
+        UiStyle.values().toList().chunked(2).forEach { rowStyles ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowStyles.forEach { style ->
+                    FilterChip(
+                        modifier = Modifier.weight(1f),
+                        selected = uiStyle == style,
+                        onClick = { onUiStyleChange(style) },
+                        label = { Text(style.title, maxLines = 1) }
+                    )
+                }
+                if (rowStyles.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Text(uiStyle.subtitle, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+        Text("Overlay preview (sample values)", style = MaterialTheme.typography.titleMedium)
         AndroidView(
             factory = { TextView(it).apply { typeface = android.graphics.Typeface.MONOSPACE; setPadding(24, 12, 24, 12) } },
             update = { OverlayRenderer.render(it, config, OverlayFormatter.cells(sample, config.metrics)) }
