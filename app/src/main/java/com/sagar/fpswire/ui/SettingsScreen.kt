@@ -74,6 +74,19 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
         Slider(config.textSize, { update(config.copy(textSize = it)) }, valueRange = 10f..16f)
         Text("Background opacity")
         Slider(config.opacity, { update(config.copy(opacity = it)) }, valueRange = 0.12f..0.65f)
+        Text("Overlay size")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Small" to 0.8f, "Normal" to 1.0f, "Large" to 1.15f).forEach { (name, scale) ->
+                FilterChip(
+                    selected = kotlin.math.abs(config.sizeScale - scale) < 0.03f,
+                    onClick = { update(config.copy(sizeScale = scale)) },
+                    label = { Text(name) }
+                )
+            }
+        }
+        Slider(config.sizeScale, { update(config.copy(sizeScale = it)) }, valueRange = 0.75f..1.25f)
+        Text("Position")
+        Text("Drag the floating window while Touch-through is off. Its position is saved automatically.", style = MaterialTheme.typography.bodySmall)
         Text("Metrics", style = MaterialTheme.typography.titleMedium)
         Text("The floating window shows only a few selected readings to keep the game visible.", style = MaterialTheme.typography.bodySmall)
         Metric.values().forEach { m ->
