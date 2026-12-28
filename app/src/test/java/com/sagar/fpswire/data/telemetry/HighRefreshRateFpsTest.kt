@@ -30,6 +30,22 @@ class HighRefreshRateFpsTest {
     }
 
     @Test
+    fun distinguishes185RenderReadyFramesFrom120DisplayedFrames() {
+        val lines = (0 until 128).map { index ->
+            val displayedNs = index.toLong() * (1_000_000_000L / 120L)
+            val readyNs = index.toLong() * (1_000_000_000L / 185L)
+            "0 $displayedNs $readyNs"
+        }
+
+        val parsed = SurfaceFlingerFpsParser.parseLatencyOutput(lines)
+        val renderStats = FrameMetricsCalculator.compute(parsed.frameReadyTimestampsNs)
+        val displayStats = FrameMetricsCalculator.compute(parsed.frameTimestampsNs)
+
+        assertEquals(185.0, renderStats!!.avgFps, 0.02)
+        assertEquals(120.0, displayStats!!.avgFps, 0.02)
+    }
+
+    @Test
     fun parserIgnoresZeroAndInvalidLatencyRows() {
         val rows = listOf(
             "0 0 0",
