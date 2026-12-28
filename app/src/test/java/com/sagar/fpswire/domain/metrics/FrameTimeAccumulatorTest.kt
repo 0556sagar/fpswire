@@ -20,16 +20,25 @@ class FrameTimeAccumulatorTest {
     @Test
     fun lowPercentilesWaitForEnoughSamples() {
         val accumulator = FrameTimeAccumulator()
-        repeat(127) { accumulator.addIntervalNs(8_333_333L) }
+        repeat(99) { accumulator.addIntervalNs(8_333_333L) }
 
         val shortWindow = accumulator.snapshot()!!
         assertEquals(null, shortWindow.onePercentLowFps)
         assertEquals(null, shortWindow.zeroPointOnePercentLowFps)
 
-        repeat(873) { accumulator.addIntervalNs(8_333_333L) }
+        repeat(901) { accumulator.addIntervalNs(8_333_333L) }
         val longWindow = accumulator.snapshot()!!
         assertEquals(120.0, longWindow.onePercentLowFps!!, 0.02)
         assertEquals(120.0, longWindow.zeroPointOnePercentLowFps!!, 0.02)
+    }
+
+    @Test
+    fun displayRateAccumulatorUsesOnlyConstantMemoryCounters() {
+        val accumulator = FrameRateAccumulator()
+        repeat(1_000) { accumulator.addIntervalNs(5_405_405L) }
+        assertEquals(185.0, accumulator.snapshotFps()!!, 0.02)
+        accumulator.reset()
+        assertNull(accumulator.snapshotFps())
     }
 
     @Test
