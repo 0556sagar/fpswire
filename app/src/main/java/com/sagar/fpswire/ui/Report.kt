@@ -15,7 +15,7 @@ object Report {
     private fun lines(s: SessionRecord): List<String> {
         fun n(v: Double?) = v?.let { "%.1f".format(it) } ?: "N/A"
         return listOf(
-            s.packageName, "Avg FPS: ${n(s.avgFps)}", "1% low: ${n(s.onePercentLow)}",
+            s.packageName, "Avg render-ready FPS: ${n(s.avgFps)}", "Avg displayed FPS: ${n(s.avgDisplayFps)}", "1% low: ${n(s.onePercentLow)}",
             "0.1% low: ${n(s.zeroPointOnePercentLow)}", "Peak temperature: ${n(s.maxTemperatureC)} C",
             "Stutters: ${s.stutters}", "Thermal throttle events: ${s.throttleCount}", "Duration: ${s.durationMs / 60000} min",
             "Drain: ${n(s.drainPctPerHour)} %/h", "Power: ${n(s.avgWatts)} W"
