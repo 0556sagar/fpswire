@@ -17,12 +17,12 @@ data class SessionRecord(
     val startTimeMs: Long,
     val durationMs: Long,
     val avgFps: Double?,
-    val avgDisplayFps: Double? = null,
     val onePercentLow: Double?,
     val stutters: Int,
     val throttleCount: Int,
     val drainPctPerHour: Double?,
     val avgWatts: Double?,
+    val avgDisplayFps: Double? = null,
     val zeroPointOnePercentLow: Double? = null,
     val maxTemperatureC: Double? = null
 )
