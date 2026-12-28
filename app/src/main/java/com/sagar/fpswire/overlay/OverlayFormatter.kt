@@ -23,9 +23,16 @@ enum class Metric(val title: String) {
 data class Cell(val metric: Metric, val label: String, val value: String)
 
 object Thermals {
-    private fun hottest(zones: Map<String, Float>, vararg keys: String): Float? =
-        zones.filterKeys { name -> keys.any { name.lowercase(Locale.US).contains(it) } }
-            .values.filter { it > 0f && it < 150f }.maxOrNull()
+    private fun hottest(zones: Map<String, Float>, vararg keys: String): Float? {
+        var hottest: Float? = null
+        for ((name, value) in zones) {
+            if (value <= 0f || value >= 150f) continue
+            val normalized = name.lowercase(Locale.US)
+            if (keys.none { normalized.contains(it) }) continue
+            if (hottest == null || value > hottest) hottest = value
+        }
+        return hottest
+    }
 
     // Never substitute one sensor's value for a different sensor.
     fun cpu(z: Map<String, Float>) = hottest(z, "cpu")
