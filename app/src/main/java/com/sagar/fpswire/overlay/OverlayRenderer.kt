@@ -54,7 +54,7 @@ object OverlayRenderer {
         }
 
         fun compact(cell: Cell): String {
-            val label = if (cell.metric == Metric.FPS) "" else cell.label
+            val label = cell.label
             return if (label.isEmpty()) cell.value else label + " " + cell.value
         }
 
