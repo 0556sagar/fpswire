@@ -16,6 +16,6 @@ class FrameMetricsCalculatorTest {
         assertNotNull(stats)
         assertEquals(1, stats!!.stutterCount)
         assertEquals(60.0, stats.avgFps, 2.5)
-        assertEquals(20.0, stats.onePercentLowFps, 0.5)
+        assertEquals(20.0, stats.onePercentLowFps!!, 0.5)
     }
 }
