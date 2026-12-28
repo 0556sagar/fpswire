@@ -81,6 +81,7 @@ class RootMetricSource(
 
         val candidatesGpuFreq = listOf(
             "/proc/gpufreqv2/gpufreq_status",
+            "/proc/gpufreq/gpufreq_status",
             // OPP dump is a table of supported frequencies, not the active clock.
             "/sys/class/kgsl/kgsl-3d0/gpuclk"
         )
