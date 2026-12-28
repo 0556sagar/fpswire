@@ -14,6 +14,7 @@ data class SurfaceFlingerFrameData(
 )
 
 object SurfaceFlingerFpsParser {
+    private val whitespace = Regex("\\\\s+")
     private const val MAX_VALID_TIMESTAMP = Long.MAX_VALUE / 2
 
     fun parseLatencyOutput(lines: List<String>): SurfaceFlingerFrameData {
@@ -21,7 +22,7 @@ object SurfaceFlingerFpsParser {
         val frameReady = mutableListOf<Long>()
 
         for (line in lines) {
-            val parts = line.trim().split(Regex("\\s+"))
+            val parts = line.trim().split(whitespace)
             if (parts.size != 3) continue
 
             val actual = parts[1].toLongOrNull()
