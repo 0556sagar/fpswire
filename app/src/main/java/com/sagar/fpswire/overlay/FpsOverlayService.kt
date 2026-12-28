@@ -27,6 +27,7 @@ import com.sagar.fpswire.data.storage.SessionStore
 import com.sagar.fpswire.data.telemetry.RootMetricSource
 import com.sagar.fpswire.data.telemetry.TelemetrySnapshot
 import com.sagar.fpswire.domain.metrics.FrameTimeAccumulator
+import com.sagar.fpswire.domain.metrics.FrameRateAccumulator
 import com.sagar.fpswire.domain.metrics.FrameMetricsCalculator
 import com.sagar.fpswire.domain.metrics.ThermalThrottlingDetector
 import com.sagar.fpswire.domain.metrics.ThrottleSample
@@ -59,7 +60,7 @@ class FpsOverlayService : Service() {
 
     private var startMs = System.currentTimeMillis()
     private val frameAccumulator = FrameTimeAccumulator()
-    private val displayFrameAccumulator = FrameTimeAccumulator()
+    private val displayFrameAccumulator = FrameRateAccumulator()
     private var lastReadyFrameNs = 0L
     private var lastDisplayFrameNs = 0L
     private var gamePackage: String? = null
@@ -294,21 +295,25 @@ class FpsOverlayService : Service() {
             displayBaselinePending = false
         }
 
-        fun accumulateNewIntervals(accumulator: FrameTimeAccumulator, timestamps: List<Long>, last: Long): Long {
+        fun accumulateNewIntervals(addInterval: (Long) -> Unit, timestamps: List<Long>, last: Long): Long {
             if (timestamps.size < 2) return last
             var cursor = last
             timestamps.zipWithNext().forEach { (a, b) ->
                 if (b > cursor) {
                     val intervalStart = maxOf(a, cursor)
-                    accumulator.addIntervalNs(b - intervalStart)
+                    addInterval(b - intervalStart)
                     cursor = b
                 }
             }
             return maxOf(cursor, timestamps.last())
         }
 
-        lastReadyFrameNs = accumulateNewIntervals(frameAccumulator, renderedTimestampsNs, lastReadyFrameNs)
-        lastDisplayFrameNs = accumulateNewIntervals(displayFrameAccumulator, displayedTimestampsNs, lastDisplayFrameNs)
+        lastReadyFrameNs = accumulateNewIntervals(frameAccumulator::addIntervalNs, renderedTimestampsNs, lastReadyFrameNs)
+        lastDisplayFrameNs = accumulateNewIntervals(
+            displayFrameAccumulator::addIntervalNs,
+            displayedTimestampsNs,
+            lastDisplayFrameNs
+        )
     }
 
     private fun isGameApplication(pkg: String): Boolean = gameCategoryCache.getOrPut(pkg) {
@@ -370,7 +375,7 @@ class FpsOverlayService : Service() {
             SessionRecord(
                 id = startMs.toString(), packageName = pkg, startTimeMs = startMs,
                 durationMs = duration,
-                avgFps = stats.avgFps, avgDisplayFps = displayFrameAccumulator.snapshot()?.avgFps,
+                avgFps = stats.avgFps, avgDisplayFps = displayFrameAccumulator.snapshotFps(),
                 onePercentLow = stats.onePercentLowFps,
                 stutters = stats.stutterCount, throttleCount = throttleCount,
                 drainPctPerHour = drain.percentPerHour, avgWatts = drain.avgWatts,
