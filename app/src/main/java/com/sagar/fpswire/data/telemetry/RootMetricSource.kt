@@ -2,28 +2,12 @@ package com.sagar.fpswire.data.telemetry
 
 import android.os.SystemClock
 import com.sagar.fpswire.data.root.RootShellManager
-import com.sagar.fpswire.domain.metrics.FrameMetricsCalculator
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class RootMetricSource(
     private val sfMethod: SfMethod = SfMethod.LATENCY
 ) : MetricSource {
-    private var timeStatsOn = false
-
-    private suspend fun timeStatsFps(pkg: String): Double? {
-        if (!timeStatsOn) {
-            RootShellManager.exec("dumpsys SurfaceFlinger --timestats -enable")
-            timeStatsOn = true
-            return null
-        }
-        val dump = RootShellManager.exec("dumpsys SurfaceFlinger --timestats -dump").joinToString("\n")
-        RootShellManager.exec("dumpsys SurfaceFlinger --timestats -clear")
-        val block = dump.split("layerName = ").drop(1)
-            .lastOrNull { pkg in it.substringBefore('\n') } ?: return null
-        return SurfaceFlingerFpsParser.parseTimeStatsOutput(block.lines()).estimatedFps
-    }
-
     private var cachedPaths: ProbedPaths? = null
     // --latency returns a rolling frame-timestamp buffer. Cache the game layer
     // instead of running "dumpsys SurfaceFlinger --list" on every poll.
@@ -160,15 +144,14 @@ class RootMetricSource(
             .exec("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
             .firstOrNull()?.let { Regex(" ([A-Za-z0-9_.]+)/").find(it)?.groupValues?.get(1) }
 
-        val sfData = readSurfaceFlinger(foreground)
-        val stats = FrameMetricsCalculator.compute(sfData.frameTimestampsNs)
-
+        // Frame timestamps are sampled by the lightweight 450 ms sampler.
+        // Keep this full hardware pass free of a second SurfaceFlinger dump.
         return TelemetrySnapshot(
             timestampNs = System.nanoTime(),
-            fps = stats?.avgFps ?: sfData.estimatedFps ?: foreground?.let { timeStatsFps(it) },
-            onePercentLowFps = stats?.onePercentLowFps,
-            zeroPointOnePercentLowFps = stats?.zeroPointOnePercentLowFps,
-            stutterCount = stats?.stutterCount ?: 0,
+            fps = null,
+            onePercentLowFps = null,
+            zeroPointOnePercentLowFps = null,
+            stutterCount = 0,
             cpuClocksKhz = clocks,
             cpuGovernors = governors,
             gpuClockMhz = gpuClockMhz,
@@ -180,7 +163,7 @@ class RootMetricSource(
             batteryLevelPct = batteryPct,
             ramTotalMb = ramTotal,
             ramUsedMb = if (ramTotal != null && ramFree != null) ramTotal - ramFree else null,
-            frameTimestampsNs = sfData.frameTimestampsNs,
+            frameTimestampsNs = emptyList(),
             foregroundPackage = foreground,
             graphicsApi = foreground?.let { graphicsApi(it) }
         )
