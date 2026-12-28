@@ -58,7 +58,9 @@ class FpsOverlayService : Service() {
 
     private var startMs = System.currentTimeMillis()
     private val frameAccumulator = FrameTimeAccumulator()
-    private var lastFrameNs = 0L
+    private val displayFrameAccumulator = FrameTimeAccumulator()
+    private var lastReadyFrameNs = 0L
+    private var lastDisplayFrameNs = 0L
     private var gamePackage: String? = null
     private var throttleCount = 0
     private var maxTemperatureC: Float? = null
@@ -243,19 +245,23 @@ class FpsOverlayService : Service() {
                 if (hasPrivilegedAccess && pkg != null && pkg == activeGamePackage) {
                     val data = runCatching { metricSource.readFrameData(pkg) }.getOrNull()
                     if (data != null && data.frameTimestampsNs.size >= 2) {
-                        val stats = FrameMetricsCalculator.compute(data.frameTimestampsNs)
-                        val fps = stats?.avgFps ?: data.estimatedFps
+                        val renderedFrames = data.frameReadyTimestampsNs
+                            .takeIf { it.size >= 2 } ?: data.frameTimestampsNs
+                        val renderStats = FrameMetricsCalculator.compute(renderedFrames)
+                        val displayStats = FrameMetricsCalculator.compute(data.frameTimestampsNs)
+                        val fps = renderStats?.avgFps ?: data.estimatedFps
                         if (LiveStats.lastGame.value?.foregroundPackage == pkg) {
                             val latest = LiveStats.lastGame.value ?: current
                             LiveStats.lastGame.value = latest.copy(
                                 fps = fps,
-                                onePercentLowFps = stats?.onePercentLowFps,
-                                zeroPointOnePercentLowFps = stats?.zeroPointOnePercentLowFps,
-                                stutterCount = stats?.stutterCount ?: latest.stutterCount,
+                                displayFps = displayStats?.avgFps,
+                                onePercentLowFps = renderStats?.onePercentLowFps,
+                                zeroPointOnePercentLowFps = renderStats?.zeroPointOnePercentLowFps,
+                                stutterCount = renderStats?.stutterCount ?: latest.stutterCount,
                                 frameTimestampsNs = data.frameTimestampsNs
                             )
                         }
-                        recordFrameData(pkg, data.frameTimestampsNs)
+                        recordFrameData(pkg, renderedFrames, data.frameTimestampsNs)
                         fps?.let {
                             LiveStats.history.value = (LiveStats.history.value + it.toFloat()).takeLast(60)
                         }
@@ -267,22 +273,35 @@ class FpsOverlayService : Service() {
         }
     }
 
-    private fun recordFrameData(pkg: String, timestampsNs: List<Long>) {
-        if (pkg != gamePackage || timestampsNs.size < 2) return
-        val newestTimestamp = timestampsNs.lastOrNull() ?: return
+    private fun recordFrameData(
+        pkg: String,
+        renderedTimestampsNs: List<Long>,
+        displayedTimestampsNs: List<Long>
+    ) {
+        if (pkg != gamePackage) return
         if (frameBaselinePending) {
-            // Ignore the old rolling-buffer contents on a game transition.
-            lastFrameNs = newestTimestamp
+            // Ignore old rolling-buffer records when a different app/game becomes foreground.
+            lastReadyFrameNs = renderedTimestampsNs.lastOrNull() ?: 0L
+            lastDisplayFrameNs = displayedTimestampsNs.lastOrNull() ?: 0L
             frameBaselinePending = false
             return
         }
-        timestampsNs.zipWithNext().forEach { (a, b) ->
-            if (b > lastFrameNs) {
-                val intervalStart = maxOf(a, lastFrameNs)
-                frameAccumulator.addIntervalNs(b - intervalStart)
+
+        fun accumulateNewIntervals(accumulator: FrameTimeAccumulator, timestamps: List<Long>, last: Long): Long {
+            if (timestamps.size < 2) return last
+            var cursor = last
+            timestamps.zipWithNext().forEach { (a, b) ->
+                if (b > cursor) {
+                    val intervalStart = maxOf(a, cursor)
+                    accumulator.addIntervalNs(b - intervalStart)
+                    cursor = b
+                }
             }
+            return maxOf(cursor, timestamps.last())
         }
-        lastFrameNs = maxOf(lastFrameNs, newestTimestamp)
+
+        lastReadyFrameNs = accumulateNewIntervals(frameAccumulator, renderedTimestampsNs, lastReadyFrameNs)
+        lastDisplayFrameNs = accumulateNewIntervals(displayFrameAccumulator, displayedTimestampsNs, lastDisplayFrameNs)
     }
 
     private fun isGameApplication(pkg: String): Boolean = gameCategoryCache.getOrPut(pkg) {
@@ -299,6 +318,7 @@ class FpsOverlayService : Service() {
             saveSession()
             gamePackage = if (wanted) pkg else null
             frameAccumulator.reset()
+            displayFrameAccumulator.reset()
             frameBaselinePending = wanted
             wattSum = 0.0
             wattSampleCount = 0L
@@ -310,7 +330,8 @@ class FpsOverlayService : Service() {
             maxTemperatureC = null
             startMs = System.currentTimeMillis()
             if (wanted) updateMaxTemperature(snap)
-            lastFrameNs = 0L
+            lastReadyFrameNs = 0L
+            lastDisplayFrameNs = 0L
             return
         }
         endLevel = snap.batteryLevelPct ?: endLevel
@@ -341,7 +362,8 @@ class FpsOverlayService : Service() {
             SessionRecord(
                 id = startMs.toString(), packageName = pkg, startTimeMs = startMs,
                 durationMs = duration,
-                avgFps = stats.avgFps, onePercentLow = stats.onePercentLowFps,
+                avgFps = stats.avgFps, avgDisplayFps = displayFrameAccumulator.snapshot()?.avgFps,
+                onePercentLow = stats.onePercentLowFps,
                 stutters = stats.stutterCount, throttleCount = throttleCount,
                 drainPctPerHour = drain.percentPerHour, avgWatts = drain.avgWatts,
                 zeroPointOnePercentLow = stats.zeroPointOnePercentLowFps,
