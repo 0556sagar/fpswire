@@ -56,6 +56,8 @@ import com.sagar.fpswire.overlay.LiveStats
 import androidx.compose.runtime.collectAsState
 import rikka.shizuku.Shizuku
 import com.sagar.fpswire.ui.theme.FPSWireTheme
+import com.sagar.fpswire.ui.theme.FPSWireStyleTheme
+import com.sagar.fpswire.ui.theme.UiStyle
 import com.sagar.fpswire.ui.theme.WireCyan
 import com.sagar.fpswire.ui.theme.WireGood
 import com.sagar.fpswire.ui.theme.WireSurface
@@ -66,12 +68,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             var amoled by remember { mutableStateOf(false) }
+            var uiStyle by remember { mutableStateOf(UiStyle.load(this@MainActivity)) }
             FPSWireTheme(amoled = amoled) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    FPSWireScaffold(
-                        amoled = amoled,
-                        onToggleAmoled = { amoled = it }
-                    )
+                FPSWireStyleTheme(style = uiStyle, amoled = amoled) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        FPSWireScaffold(
+                            amoled = amoled,
+                            onToggleAmoled = { amoled = it },
+                            uiStyle = uiStyle,
+                            onUiStyleChange = {
+                                uiStyle = it
+                                it.save(this@MainActivity)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -79,7 +89,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun FPSWireScaffold(amoled: Boolean, onToggleAmoled: (Boolean) -> Unit) {
+private fun FPSWireScaffold(amoled: Boolean, onToggleAmoled: (Boolean) -> Unit, uiStyle: UiStyle, onUiStyleChange: (UiStyle) -> Unit) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Dashboard", "Games", "Sessions", "Settings")
     val icons = listOf(
@@ -106,37 +116,97 @@ private fun FPSWireScaffold(amoled: Boolean, onToggleAmoled: (Boolean) -> Unit) 
         }
     ) { padding ->
         when (selectedTab) {
-            0 -> DashboardScreen(Modifier.padding(padding))
+            0 -> DashboardScreen(Modifier.padding(padding), uiStyle)
             1 -> GamesScreen(Modifier.padding(padding))
             2 -> SessionsScreen(Modifier.padding(padding))
-            3 -> SettingsScreen(Modifier.padding(padding), amoled, onToggleAmoled)
+            3 -> SettingsScreen(Modifier.padding(padding), amoled, onToggleAmoled, uiStyle, onUiStyleChange)
         }
     }
 }
 
 @Composable
-private fun DashboardScreen(modifier: Modifier = Modifier) {
+private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
     val context = LocalContext.current
     var rootGranted by remember { mutableStateOf<Boolean?>(null) }
     val overlayRunning by LiveStats.running.collectAsState()
     val last by LiveStats.lastGame.collectAsState()
+    val fps = last?.fps?.let { "%.0f".format(it) } ?: "--"
+    val accent = MaterialTheme.colorScheme.primary
 
-    LaunchedEffect(Unit) {
-        rootGranted = RootShellManager.isRootAvailable()
-    }
+    LaunchedEffect(Unit) { rootGranted = RootShellManager.isRootAvailable() }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = if (uiStyle == UiStyle.CYBER || uiStyle == UiStyle.GLASS) Alignment.CenterHorizontally else Alignment.Start
     ) {
-        Text("FPSWire", style = MaterialTheme.typography.headlineLarge, color = WireCyan)
+        Text("FPSWIRE", style = MaterialTheme.typography.labelLarge, color = accent)
         Text(
-            text = last?.fps?.let { "%.0f FPS".format(it) } ?: "-- FPS",
-            fontSize = 48.sp,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.padding(vertical = 16.dp)
+            when (uiStyle) {
+                UiStyle.CYBER -> "GAMING CONSOLE"
+                UiStyle.PRO -> "Performance overview"
+                UiStyle.GLASS -> "Live telemetry"
+                UiStyle.STUDIO -> "Device performance"
+                UiStyle.TACTICAL -> "FIELD MONITOR"
+            },
+            style = MaterialTheme.typography.headlineMedium
         )
+
+        when (uiStyle) {
+            UiStyle.CYBER -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("CURRENT FRAME RATE", color = accent, style = MaterialTheme.typography.labelMedium)
+                    Text("$fps FPS", fontSize = 48.sp, fontFamily = FontFamily.Monospace)
+                    Text(last?.foregroundPackage ?: "Waiting for game telemetry", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            UiStyle.PRO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(Modifier.weight(1f)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("LIVE FPS", color = accent)
+                        Text(fps, fontSize = 36.sp, fontFamily = FontFamily.Monospace)
+                    }
+                }
+                Card(Modifier.weight(1f)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("BACKEND", color = accent)
+                        Text(if (rootGranted == true) "ROOT" else "CHECK", style = MaterialTheme.typography.titleLarge)
+                        Text(if (overlayRunning) "Overlay active" else "Overlay stopped", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            UiStyle.GLASS -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("LIVE SESSION  /  FPS", color = accent)
+                    Text(fps, fontSize = 58.sp, fontFamily = FontFamily.Monospace)
+                    Text(last?.foregroundPackage ?: "No active game detected")
+                }
+            }
+            UiStyle.STUDIO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(Modifier.weight(1f)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Frames per second", style = MaterialTheme.typography.labelMedium)
+                        Text(fps, fontSize = 38.sp, color = accent)
+                    }
+                }
+                Card(Modifier.weight(1f)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Monitor status", style = MaterialTheme.typography.labelMedium)
+                        Text(if (overlayRunning) "Running" else "Ready", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
+            UiStyle.TACTICAL -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("FRAME TELEMETRY", color = accent)
+                        Text("SYSTEM / 01", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("$fps FPS", fontSize = 34.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+
         val statusText = when (rootGranted) {
             true -> "Root backend ready (libsu)"
             false -> "Root unavailable — fallback mode"
@@ -148,7 +218,8 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
             null -> WireCyan
         }
         Text(statusText, color = statusColor)
-        last?.foregroundPackage?.let { Text("Last reading: $it") }
+        last?.foregroundPackage?.let { Text("Last reading: $it", style = MaterialTheme.typography.bodySmall) }
+
         if (rootGranted == false) {
             var shizuku by remember { mutableStateOf(RootShellManager.isShizukuReady()) }
             Text(if (shizuku) "Shizuku ready" else "Start Shizuku, then allow access")
@@ -157,30 +228,29 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 shizuku = RootShellManager.isShizukuReady()
             }) { Text("Allow Shizuku") }
         }
+
         FpsGraph()
         if (rootGranted == true) RootSetupButton()
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = {
-            if (!Settings.canDrawOverlays(context)) {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:${context.packageName}")
-                )
-                context.startActivity(intent)
-                return@Button
-            }
-            val serviceIntent = Intent(context, FpsOverlayService::class.java)
-            if (overlayRunning) {
-                context.stopService(serviceIntent)
-            } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Button(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                if (!Settings.canDrawOverlays(context)) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    context.startActivity(intent)
+                    return@Button
+                }
+                val serviceIntent = Intent(context, FpsOverlayService::class.java)
+                if (overlayRunning) {
+                    context.stopService(serviceIntent)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(serviceIntent)
                 } else {
                     context.startService(serviceIntent)
                 }
             }
-        }) {
-            Text(if (overlayRunning) "Stop Overlay" else "Start Overlay")
-        }
+        ) { Text(if (overlayRunning) "Stop Overlay" else "Start Overlay") }
     }
 }
