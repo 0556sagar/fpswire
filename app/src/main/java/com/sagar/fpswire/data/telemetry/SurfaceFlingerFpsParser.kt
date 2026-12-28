@@ -6,35 +6,49 @@ enum class SfMethod { LATENCY, TIMESTATS }
 
 data class SurfaceFlingerFrameData(
     val method: SfMethod,
+    // actualPresentTime: when the frame became visible on the display.
     val frameTimestampsNs: List<Long>,
-    val estimatedFps: Double?
+    val estimatedFps: Double?,
+    // frameReadyTime: when GPU/render work completed and the frame became ready.
+    val frameReadyTimestampsNs: List<Long> = emptyList()
 )
 
 object SurfaceFlingerFpsParser {
     private const val MAX_VALID_TIMESTAMP = Long.MAX_VALUE / 2
 
     fun parseLatencyOutput(lines: List<String>): SurfaceFlingerFrameData {
-        val timestamps = mutableListOf<Long>()
+        val actualPresent = mutableListOf<Long>()
+        val frameReady = mutableListOf<Long>()
+
         for (line in lines) {
             val parts = line.trim().split(Regex("\\s+"))
-            if (parts.size == 3) {
-                val actualPresent = parts[1].toLongOrNull() ?: continue
-                if (actualPresent in 1L..MAX_VALID_TIMESTAMP) {
-                    timestamps.add(actualPresent)
-                }
-            }
+            if (parts.size != 3) continue
+
+            val actual = parts[1].toLongOrNull()
+            if (actual != null && actual in 1L..MAX_VALID_TIMESTAMP) actualPresent.add(actual)
+
+            val ready = parts[2].toLongOrNull()
+            if (ready != null && ready in 1L..MAX_VALID_TIMESTAMP) frameReady.add(ready)
         }
-        val sorted = timestamps.distinct().sorted()
-        val fps = if (sorted.size >= 2) {
-            val spanSec = (sorted.last() - sorted.first()) / 1_000_000_000.0
-            if (spanSec > 0.0) (sorted.size - 1) / spanSec else null
-        } else null
+
+        val presented = actualPresent.distinct().sorted()
+        val ready = frameReady.distinct().sorted()
+        val rateTimestamps = if (ready.size >= 2) ready else presented
+        val fps = estimateFps(rateTimestamps)
 
         return SurfaceFlingerFrameData(
             method = SfMethod.LATENCY,
-            frameTimestampsNs = sorted,
-            estimatedFps = fps
+            frameTimestampsNs = presented,
+            estimatedFps = fps,
+            frameReadyTimestampsNs = ready
         )
+    }
+
+    private fun estimateFps(timestamps: List<Long>): Double? {
+        if (timestamps.size < 2) return null
+        val spanNs = timestamps.last() - timestamps.first()
+        if (spanNs <= 0L) return null
+        return (timestamps.size - 1) * 1_000_000_000.0 / spanNs.toDouble()
     }
 
     fun parseTimeStatsOutput(lines: List<String>): SurfaceFlingerFrameData {
