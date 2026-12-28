@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.view.View
 import android.widget.TextView
 import com.sagar.fpswire.R
 import com.sagar.fpswire.data.root.RootShellManager
@@ -45,6 +46,7 @@ class FpsOverlayService : Service() {
     private var overlayParams: WindowManager.LayoutParams? = null
     private var currentTouchThrough: Boolean? = null
     private var hasPrivilegedAccess = false
+    private var activeGamePackage: String? = null
     private val metricSource = RootMetricSource()
     private val throttleDetector = ThermalThrottlingDetector()
 
@@ -177,6 +179,11 @@ class FpsOverlayService : Service() {
                 }
 
                 val base = OverlayConfig.load(this@FpsOverlayService)
+                val visiblePackage = snap.foregroundPackage
+                val recognizedGame = visiblePackage != null && visiblePackage != packageName &&
+                    (profile.containsKey(visiblePackage) || isGameApplication(visiblePackage))
+                activeGamePackage = visiblePackage.takeIf { recognizedGame }
+                overlayView.visibility = if (base.showOnlyInGames && !recognizedGame) View.GONE else View.VISIBLE
                 overlayParams?.let { params ->
                     if (currentTouchThrough != base.touchThrough) {
                         applyTouchMode(base.touchThrough, params)
@@ -202,7 +209,7 @@ class FpsOverlayService : Service() {
             while (isActive) {
                 val current = LiveStats.lastGame.value
                 val pkg = current?.foregroundPackage
-                if (hasPrivilegedAccess && pkg != null && pkg == gamePackage) {
+                if (hasPrivilegedAccess && pkg != null && pkg == activeGamePackage) {
                     val data = runCatching { metricSource.readFrameData(pkg) }.getOrNull()
                     if (data != null && data.frameTimestampsNs.size >= 2) {
                         val stats = FrameMetricsCalculator.compute(data.frameTimestampsNs)
