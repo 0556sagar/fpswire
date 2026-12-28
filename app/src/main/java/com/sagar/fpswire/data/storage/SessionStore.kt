@@ -17,6 +17,7 @@ data class SessionRecord(
     val startTimeMs: Long,
     val durationMs: Long,
     val avgFps: Double?,
+    val avgDisplayFps: Double? = null,
     val onePercentLow: Double?,
     val stutters: Int,
     val throttleCount: Int,
@@ -42,6 +43,7 @@ object SessionStore {
                 put("startTimeMs", s.startTimeMs)
                 put("durationMs", s.durationMs)
                 put("avgFps", s.avgFps ?: JSONObject.NULL)
+                put("avgDisplayFps", s.avgDisplayFps ?: JSONObject.NULL)
                 put("onePercentLow", s.onePercentLow ?: JSONObject.NULL)
                 put("stutters", s.stutters)
                 put("throttleCount", s.throttleCount)
@@ -67,10 +69,10 @@ object SessionStore {
     }
 
     fun toCsv(sessions: List<SessionRecord>): String =
-        "package,start_ms,duration_ms,avg_fps,one_percent_low,zero_point_one_percent_low,max_temperature_c,stutters,throttles,drain_pct_per_hour,avg_watts\n" +
+        "package,start_ms,duration_ms,avg_render_ready_fps,avg_display_fps,one_percent_low,zero_point_one_percent_low,max_temperature_c,stutters,throttles,drain_pct_per_hour,avg_watts\n" +
             sessions.joinToString("\n") { s ->
                 listOf(
-                    s.packageName, s.startTimeMs, s.durationMs, s.avgFps, s.onePercentLow,
+                    s.packageName, s.startTimeMs, s.durationMs, s.avgFps, s.avgDisplayFps, s.onePercentLow,
                     s.zeroPointOnePercentLow, s.maxTemperatureC, s.stutters, s.throttleCount, s.drainPctPerHour, s.avgWatts
                 ).joinToString(",") { it?.toString().orEmpty() }
             }
@@ -88,6 +90,7 @@ object SessionStore {
                     startTimeMs = o.getLong("startTimeMs"),
                     durationMs = o.getLong("durationMs"),
                     avgFps = if (o.isNull("avgFps")) null else o.getDouble("avgFps"),
+                    avgDisplayFps = if (o.isNull("avgDisplayFps")) null else o.getDouble("avgDisplayFps"),
                     onePercentLow = if (o.isNull("onePercentLow")) null else o.getDouble("onePercentLow"),
                     stutters = o.optInt("stutters", 0),
                     throttleCount = o.optInt("throttleCount", 0),
