@@ -62,19 +62,20 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
         )
         Text("Overlay Style", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OverlayStyle.values().forEach { s ->
+            OverlayStyle.values().filter { it != OverlayStyle.RTSS }.forEach { s ->
                 FilterChip(
                     selected = config.style == s,
                     onClick = { update(config.copy(style = s)) },
-                    label = { Text(if (s == OverlayStyle.PILL) "Default" else "RTSS") }
+                    label = { Text(s.title) }
                 )
             }
         }
         Text("Text size")
-        Slider(config.textSize, { update(config.copy(textSize = it)) }, valueRange = 9f..20f)
+        Slider(config.textSize, { update(config.copy(textSize = it)) }, valueRange = 10f..16f)
         Text("Background opacity")
-        Slider(config.opacity, { update(config.copy(opacity = it)) }, valueRange = 0.2f..1f)
+        Slider(config.opacity, { update(config.copy(opacity = it)) }, valueRange = 0.12f..0.65f)
         Text("Metrics", style = MaterialTheme.typography.titleMedium)
+        Text("The floating window shows only a few selected readings to keep the game visible.", style = MaterialTheme.typography.bodySmall)
         Metric.values().forEach { m ->
             Toggle(m.title, m in config.metrics) { on ->
                 update(config.copy(metrics = if (on) config.metrics + m else config.metrics - m))
@@ -94,6 +95,12 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
         }
         Toggle("Auto start on game launch", config.autoStart) { update(config.copy(autoStart = it)) }
         Toggle("Lock position", config.locked) { update(config.copy(locked = it)) }
+        Toggle("Touch-through (game taps pass behind overlay)", config.touchThrough) {
+            update(config.copy(touchThrough = it))
+        }
+        if (config.touchThrough) {
+            Text("Touch-through is active: the overlay will not capture game touches. Turn it off before dragging the overlay to a new position.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+        }
         Toggle("Start on boot", config.startOnBoot) { update(config.copy(startOnBoot = it)) }
         Toggle("AMOLED Black Theme", amoled, onToggleAmoled)
         ToolsSection()
