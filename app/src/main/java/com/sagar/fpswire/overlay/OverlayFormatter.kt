@@ -4,13 +4,20 @@ import com.sagar.fpswire.data.telemetry.TelemetrySnapshot
 import java.util.Locale
 import kotlin.math.abs
 
-enum class OverlayStyle { PILL, RTSS }
+enum class OverlayStyle(val title: String, val description: String) {
+    PILL("Minimal pill", "Small balanced capsule"),
+    SLIM("Slim bar", "One-line low-height strip"),
+    STACK("Micro stack", "Two compact rows"),
+    GLASS("Glass capsule", "Light translucent panel"),
+    HUD("Corner HUD", "Tiny technical readout"),
+    RTSS("Legacy RTSS", "Previous detailed layout")
+}
 
 enum class Metric(val title: String) {
-    FPS("FPS"), API("VK / GL"), LOW("1% low"), FRAMETIME("Frame time"),
-    CPU_TEMP("CPU temp"), CPU_CLOCK("CPU clock"), GPU_TEMP("GPU temp"), GPU_LOAD("GPU load"),
-    SOC_TEMP("SoC temp"), BATT_TEMP("Battery temp"), BATT_LEVEL("Battery %"),
-    WATTS("Power (W)"), RAM("RAM")
+    FPS("FPS"), API("VK / GL"), LOW("1% low"), ZERO_LOW("0.1% low"),
+    FRAMETIME("Frame time"), CPU_TEMP("CPU temp"), CPU_CLOCK("CPU clock"),
+    GPU_TEMP("GPU temp"), GPU_LOAD("GPU load"), SOC_TEMP("SoC temp"),
+    BATT_TEMP("Battery temp"), BATT_LEVEL("Battery %"), WATTS("Power (W)"), RAM("RAM")
 }
 
 data class Cell(val metric: Metric, val label: String, val value: String)
@@ -20,14 +27,14 @@ object Thermals {
         zones.filterKeys { name -> keys.any { name.lowercase(Locale.US).contains(it) } }
             .values.filter { it > 0f && it < 150f }.maxOrNull()
 
-    // No cross-fallback: a missing sensor is N/A, never a copy of another one.
+    // Never substitute one sensor's value for a different sensor.
     fun cpu(z: Map<String, Float>) = hottest(z, "cpu")
     fun gpu(z: Map<String, Float>) = hottest(z, "gpu", "mfg")
     fun soc(z: Map<String, Float>) = hottest(z, "soc", "mtktsap", "ap_ntc")
 }
 
 object OverlayFormatter {
-    private fun f(pattern: String, v: Any?) = if (v == null) "N/A" else String.format(Locale.US, pattern, v)
+    private fun f(pattern: String, v: Any?) = if (v == null) "—" else String.format(Locale.US, pattern, v)
 
     fun cells(s: TelemetrySnapshot, selected: Set<Metric>): List<Cell> =
         selected.filter { it != Metric.API || s.graphicsApi != null }.map { m ->
@@ -36,20 +43,21 @@ object OverlayFormatter {
                 Metric.FPS -> Cell(m, if (s.uiFpsOnly) "UI" else "FPS", f("%.0f", s.fps))
                 Metric.API -> Cell(m, "API", s.graphicsApi.orEmpty())
                 Metric.LOW -> Cell(m, "1%", f("%.0f", s.onePercentLowFps))
+                Metric.ZERO_LOW -> Cell(m, "0.1%", f("%.0f", s.zeroPointOnePercentLowFps))
                 Metric.FRAMETIME -> Cell(m, "FT", f("%.1fms", s.fps?.takeIf { it > 0 }?.let { 1000.0 / it }))
-                Metric.CPU_TEMP -> Cell(m, "CPU", f("%.1f°C", Thermals.cpu(z)))
-                Metric.CPU_CLOCK -> Cell(m, "CLK", f("%dMHz", s.cpuClocksKhz.values.maxOrNull()?.div(1000)))
-                Metric.GPU_TEMP -> Cell(m, "GPU", f("%.1f°C", Thermals.gpu(z)))
+                Metric.CPU_TEMP -> Cell(m, "CPU", f("%.0f°", Thermals.cpu(z)))
+                Metric.CPU_CLOCK -> Cell(m, "CLK", f("%dM", s.cpuClocksKhz.values.maxOrNull()?.div(1000)))
+                Metric.GPU_TEMP -> Cell(m, "GPU", f("%.0f°", Thermals.gpu(z)))
                 Metric.GPU_LOAD -> Cell(m, "LOAD", f("%d%%", s.gpuLoadPercent))
-                Metric.SOC_TEMP -> Cell(m, "SOC", f("%.1f°C", Thermals.soc(z)))
-                Metric.BATT_TEMP -> Cell(m, "BATT", f("%.1f°C", s.batteryTempC))
+                Metric.SOC_TEMP -> Cell(m, "SOC", f("%.0f°", Thermals.soc(z)))
+                Metric.BATT_TEMP -> Cell(m, "BAT", f("%.0f°", s.batteryTempC))
                 Metric.BATT_LEVEL -> Cell(m, "BAT", f("%d%%", s.batteryLevelPct))
                 Metric.WATTS -> {
                     val ma = s.batteryCurrentMa
                     val v = s.batteryVoltageV
                     Cell(m, "PWR", f("%.1fW", if (ma != null && v != null) abs(ma) * v / 1000f else null))
                 }
-                Metric.RAM -> Cell(m, "RAM", f("%.1fGB", s.ramUsedMb?.div(1024.0)))
+                Metric.RAM -> Cell(m, "RAM", f("%.1fG", s.ramUsedMb?.div(1024.0)))
             }
         }
 }
