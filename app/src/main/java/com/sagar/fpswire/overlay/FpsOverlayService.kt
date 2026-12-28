@@ -295,14 +295,20 @@ class FpsOverlayService : Service() {
             displayBaselinePending = false
         }
 
-        fun accumulateNewIntervals(addInterval: (Long) -> Unit, timestamps: List<Long>, last: Long): Long {
+        fun accumulateNewIntervals(
+            addInterval: (Long) -> Unit,
+            timestamps: List<Long>,
+            last: Long
+        ): Long {
             if (timestamps.size < 2) return last
             var cursor = last
-            timestamps.zipWithNext().forEach { (a, b) ->
-                if (b > cursor) {
-                    val intervalStart = maxOf(a, cursor)
-                    addInterval(b - intervalStart)
-                    cursor = b
+            for (index in 0 until timestamps.lastIndex) {
+                val first = timestamps[index]
+                val second = timestamps[index + 1]
+                if (second > cursor) {
+                    val intervalStart = maxOf(first, cursor)
+                    addInterval(second - intervalStart)
+                    cursor = second
                 }
             }
             return maxOf(cursor, timestamps.last())
