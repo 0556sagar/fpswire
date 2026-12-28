@@ -220,7 +220,8 @@ class FpsOverlayService : Service() {
                 durationMs = duration,
                 avgFps = stats.avgFps, onePercentLow = stats.onePercentLowFps,
                 stutters = stats.stutterCount, throttleCount = throttleCount,
-                drainPctPerHour = drain.percentPerHour, avgWatts = drain.avgWatts
+                drainPctPerHour = drain.percentPerHour, avgWatts = drain.avgWatts,
+                zeroPointOnePercentLow = stats.zeroPointOnePercentLowFps
             )
         )
         LastSessionWidgetProvider.refresh(this)
