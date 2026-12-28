@@ -106,6 +106,9 @@ class FpsOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         if (touchThrough) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         params.flags = flags
+        // Android 12+ limits touch delivery through non-touchable overlays by their window alpha.
+        // Keep the whole floating window below the platform's obscuring-opacity threshold.
+        params.alpha = if (touchThrough) 0.72f else 1f
         currentTouchThrough = touchThrough
     }
 
