@@ -51,6 +51,7 @@ class FpsOverlayService : Service() {
     private var lastFrameNs = 0L
     private var gamePackage: String? = null
     private var throttleCount = 0
+    private var maxTemperatureC: Float? = null
     private var startLevel: Int? = null
     private var endLevel: Int? = null
     private val watts = mutableListOf<Double>()
@@ -192,11 +193,14 @@ class FpsOverlayService : Service() {
             startLevel = snap.batteryLevelPct
             endLevel = startLevel
             throttleCount = 0
+            maxTemperatureC = null
             startMs = System.currentTimeMillis()
+            if (wanted) updateMaxTemperature(snap)
             lastFrameNs = snap.frameTimestampsNs.lastOrNull() ?: 0L
             return
         }
         endLevel = snap.batteryLevelPct ?: endLevel
+        updateMaxTemperature(snap)
         val ma = snap.batteryCurrentMa
         val v = snap.batteryVoltageV
         if (ma != null && v != null) watts.add(abs(ma) * v / 1000.0)
@@ -205,6 +209,17 @@ class FpsOverlayService : Service() {
             if (b > lastFrameNs && b - a < 1_000_000_000L) frameDeltas.add(b - a)
         }
         times.lastOrNull()?.let { lastFrameNs = it }
+    }
+
+    private fun updateMaxTemperature(snap: TelemetrySnapshot) {
+        val values = listOf(
+            Thermals.cpu(snap.thermalZonesC),
+            Thermals.gpu(snap.thermalZonesC),
+            Thermals.soc(snap.thermalZonesC),
+            snap.batteryTempC
+        ).filterNotNull().filter { it > 0f && it < 150f }
+        val hottest = values.maxOrNull() ?: return
+        maxTemperatureC = maxOf(maxTemperatureC ?: hottest, hottest)
     }
 
     private fun saveSession() {
@@ -221,7 +236,8 @@ class FpsOverlayService : Service() {
                 avgFps = stats.avgFps, onePercentLow = stats.onePercentLowFps,
                 stutters = stats.stutterCount, throttleCount = throttleCount,
                 drainPctPerHour = drain.percentPerHour, avgWatts = drain.avgWatts,
-                zeroPointOnePercentLow = stats.zeroPointOnePercentLowFps
+                zeroPointOnePercentLow = stats.zeroPointOnePercentLowFps,
+                maxTemperatureC = maxTemperatureC?.toDouble()
             )
         )
         LastSessionWidgetProvider.refresh(this)
