@@ -3,6 +3,7 @@ package com.sagar.fpswire.data.telemetry
 data class TelemetrySnapshot(
     val timestampNs: Long,
     val fps: Double?,
+    val displayFps: Double? = null,
     val onePercentLowFps: Double? = null,
     val zeroPointOnePercentLowFps: Double? = null,
     val stutterCount: Int = 0,
