@@ -14,7 +14,7 @@ enum class OverlayStyle(val title: String, val description: String) {
 }
 
 enum class Metric(val title: String) {
-    FPS("FPS"), API("VK / GL"), LOW("1% low"), ZERO_LOW("0.1% low"),
+    FPS("Render FPS"), DISPLAY_FPS("Display FPS"), API("VK / GL"), LOW("1% low"), ZERO_LOW("0.1% low"),
     FRAMETIME("Frame time"), CPU_TEMP("CPU temp"), CPU_CLOCK("CPU clock"),
     GPU_TEMP("GPU temp"), GPU_LOAD("GPU load"), SOC_TEMP("SoC temp"),
     BATT_TEMP("Battery temp"), BATT_LEVEL("Battery %"), WATTS("Power (W)"), RAM("RAM")
@@ -41,6 +41,7 @@ object OverlayFormatter {
             val z = s.thermalZonesC
             when (m) {
                 Metric.FPS -> Cell(m, if (s.uiFpsOnly) "UI" else "FPS", f("%.0f", s.fps))
+                Metric.DISPLAY_FPS -> Cell(m, "DSP", f("%.0f", s.displayFps))
                 Metric.API -> Cell(m, "API", s.graphicsApi.orEmpty())
                 Metric.LOW -> Cell(m, "1%", f("%.0f", s.onePercentLowFps))
                 Metric.ZERO_LOW -> Cell(m, "0.1%", f("%.0f", s.zeroPointOnePercentLowFps))
