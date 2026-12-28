@@ -27,6 +27,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HighRefreshFpsGraph(modifier: Modifier = Modifier) {
     val history by LiveStats.history.collectAsState()
+    val latestSnapshot by LiveStats.lastGame.collectAsState()
     val maxSeen = history.maxOrNull()?.coerceAtLeast(0f) ?: 0f
     // 60-FPS steps produce a 240-FPS scale at 185 FPS, without a fixed 120/180 cap.
     val scaleMax = maxOf(60f, ceil((maxSeen + 1f) / 60f) * 60f)
@@ -43,7 +44,7 @@ fun HighRefreshFpsGraph(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Live FPS", style = MaterialTheme.typography.titleMedium)
+                Text("Render-ready FPS", style = MaterialTheme.typography.titleMedium)
                 Text("0–${scaleMax.roundToInt()} FPS", style = MaterialTheme.typography.labelMedium, color = primary)
             }
             Canvas(Modifier.fillMaxWidth().height(104.dp)) {
@@ -91,7 +92,7 @@ fun HighRefreshFpsGraph(modifier: Modifier = Modifier) {
             }
             Text(
                 if (history.isEmpty()) "Waiting for frame samples" else
-                    "Latest: ${history.last().roundToInt()} FPS  •  ${history.size} samples",
+                    "Render-ready: ${history.last().roundToInt()} FPS  •  Displayed: ${latestSnapshot?.displayFps?.roundToInt()?.let { "$it FPS" } ?: "N/A"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
