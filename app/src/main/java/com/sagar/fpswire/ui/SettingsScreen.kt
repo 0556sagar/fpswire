@@ -16,7 +16,7 @@ import com.sagar.fpswire.overlay.*
 import com.sagar.fpswire.ui.theme.UiStyle
 
 private val sample = TelemetrySnapshot(
-    timestampNs = 0, fps = 60.0, onePercentLowFps = 52.0,
+    timestampNs = 0, fps = 60.0, displayFps = 60.0, onePercentLowFps = 52.0,
     cpuClocksKhz = mapOf(0 to 2000000L), cpuGovernors = emptyMap(),
     gpuClockMhz = null, gpuLoadPercent = 71, ramUsedMb = 4608,
     thermalZonesC = mapOf("cpu" to 59.5f, "gpu" to 55.2f, "soc" to 57.0f),
