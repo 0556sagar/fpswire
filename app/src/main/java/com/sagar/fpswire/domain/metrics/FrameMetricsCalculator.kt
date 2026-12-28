@@ -11,16 +11,16 @@ data class FrameStats(
 )
 
 /**
- * Bounded-memory accumulator for a full gaming session.
+ * Fixed-memory accumulator for a full session.
  *
- * Exact total frame time and stutter counts are retained. Percentile frame-time
- * buckets are 0.1 ms wide, keeping memory fixed at about 160 KB regardless of
- * how long a session runs. The live rolling-window calculator below remains exact.
+ * Average frame time and stutters are exact. Slow-frame percentiles use 10 µs
+ * buckets (0.01 ms) to keep the estimate precise without retaining every frame.
+ * The two arrays have a fixed size; memory does not grow with session duration.
  */
 class FrameTimeAccumulator(
     private val stutterThresholdNs: Long = 33_330_000L,
     private val maxFrameIntervalNs: Long = 1_000_000_000L,
-    private val bucketWidthNs: Long = 100_000L
+    private val bucketWidthNs: Long = 10_000L
 ) {
     private val bucketCount = (maxFrameIntervalNs / bucketWidthNs).toInt() + 1
     private val bucketCounts = LongArray(bucketCount)
@@ -68,7 +68,7 @@ class FrameTimeAccumulator(
             if (available == 0L) continue
 
             val take = min(available, remaining)
-            // For a partially selected bucket, use that bucket's observed mean interval.
+            // Use the exact mean interval for frames within the boundary bucket.
             selectedTimeNs += (bucketSumsNs[bucket].toDouble() / available) * take
             remaining -= take
         }
@@ -89,19 +89,67 @@ class FrameTimeAccumulator(
     }
 }
 
+/** Small constant-memory counter for mean display-present FPS only. */
+class FrameRateAccumulator(
+    private val maxFrameIntervalNs: Long = 1_000_000_000L
+) {
+    var frameCount: Long = 0L
+        private set
+    var totalFrameTimeNs: Long = 0L
+        private set
+
+    fun addIntervalNs(intervalNs: Long) {
+        if (intervalNs <= 0L || intervalNs > maxFrameIntervalNs) return
+        frameCount++
+        totalFrameTimeNs += intervalNs
+    }
+
+    fun snapshotFps(): Double? =
+        if (frameCount > 0L && totalFrameTimeNs > 0L) {
+            frameCount.toDouble() * 1_000_000_000.0 / totalFrameTimeNs
+        } else null
+
+    fun reset() {
+        frameCount = 0L
+        totalFrameTimeNs = 0L
+    }
+}
+
 object FrameMetricsCalculator {
     /**
-     * Calculates rolling frame interval statistics for either render-ready
-     * or actual-present timestamps. Intervals over one second are discarded as
-     * telemetry gaps rather than being treated as a single rendered frame.
+     * Exact rolling-window statistics for the small SurfaceFlinger frame buffer.
+     * Does not allocate the long-session histogram on every 450 ms live sample.
      */
     fun compute(frameTimestampsNs: List<Long>): FrameStats? {
         if (frameTimestampsNs.size < 2) return null
 
-        val accumulator = FrameTimeAccumulator()
+        val intervals = ArrayList<Long>(frameTimestampsNs.size - 1)
+        var totalNs = 0L
+        var stutters = 0
+
         frameTimestampsNs.zipWithNext { first, second ->
-            if (second > first) accumulator.addIntervalNs(second - first)
+            val interval = second - first
+            if (interval in 1L..1_000_000_000L) {
+                intervals.add(interval)
+                totalNs += interval
+                if (interval >= 33_330_000L) stutters++
+            }
         }
-        return accumulator.snapshot()
+        if (intervals.isEmpty() || totalNs <= 0L) return null
+
+        val sortedSlowest = intervals.sortedDescending()
+        fun percentileLow(fraction: Double): Double? {
+            if (sortedSlowest.size < ceil(1.0 / fraction).toInt()) return null
+            val count = ceil(sortedSlowest.size * fraction).toInt().coerceAtLeast(1)
+            val selectedTime = sortedSlowest.take(count).sumOf { it.toDouble() }
+            return if (selectedTime > 0.0) count * 1_000_000_000.0 / selectedTime else null
+        }
+
+        return FrameStats(
+            avgFps = intervals.size.toDouble() * 1_000_000_000.0 / totalNs,
+            onePercentLowFps = percentileLow(0.01),
+            zeroPointOnePercentLowFps = percentileLow(0.001),
+            stutterCount = stutters
+        )
     }
 }
