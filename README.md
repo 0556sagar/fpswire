@@ -8,7 +8,7 @@ FPSWire is a root-first Android FPS and hardware telemetry monitor. It supports 
 - A regression test covers 185 FPS and rates above it (including 240 FPS).
 - The detailed telemetry probe runs once per second. The lightweight SurfaceFlinger frame-window sampler runs at 250 ms so the compositor's rolling 128-frame latency buffer does not silently lose intervals during long gaming sessions.
 - 1% low, 0.1% low and stutter counts are calculated from frame intervals when the device exposes SurfaceFlinger timestamps.
-- The measured rate is the rate reported by the Android compositor. It is not a promise that every phone can physically display 185 unique frames per second. A 120 Hz panel such as the POCO F3 GT cannot visibly refresh 185 times per second; the phone, game, Android frame-rate policy and compositor determine the rate that can actually be presented.
+- The dashboard graph auto-scales in 60-FPS steps, so 185 FPS is shown on a 240-FPS range instead of being clipped by a fixed 120/180 scale. The measured rate is the rate reported by the Android compositor. It is not a promise that every phone can physically display 185 unique frames per second. A 120 Hz panel such as the POCO F3 GT cannot visibly refresh 185 times per second; the phone, game, Android frame-rate policy and compositor determine the rate that can actually be presented.
 
 If root/Shizuku access or the SurfaceFlinger layer is unavailable, the public-API fallback reports Android UI/display callback pace and labels it as UI FPS. That fallback is not game-render FPS.
 
