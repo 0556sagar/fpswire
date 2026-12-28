@@ -51,14 +51,21 @@ class RootMetricSource(
         }
         data
     }
-    private val apiCache = mutableMapOf<String, String>()
+    // Cache positive and negative results so unsupported devices do not run
+    // repeated dumpsys GPU/gfxinfo commands every hardware polling interval.
+    private val apiCache = mutableMapOf<String, String?>()
 
-    private suspend fun graphicsApi(pkg: String): String? = apiCache[pkg] ?: (
-        GraphicsApiParser.fromGpuDump(RootShellManager.exec("dumpsys gpu").joinToString("\n"), pkg)
-            ?: GraphicsApiParser.fromGfxInfo(
-                RootShellManager.exec("dumpsys gfxinfo $pkg | grep Pipeline").joinToString("\n")
-            )
-        )?.also { apiCache[pkg] = it }
+    private suspend fun graphicsApi(pkg: String): String? {
+        if (apiCache.containsKey(pkg)) return apiCache[pkg]
+        val detected = GraphicsApiParser.fromGpuDump(
+            RootShellManager.exec("dumpsys gpu").joinToString("\n"), pkg
+        ) ?: GraphicsApiParser.fromGfxInfo(
+            RootShellManager.exec("dumpsys gfxinfo $pkg | grep Pipeline").joinToString("\n")
+        )
+        if (apiCache.size >= 32) apiCache.remove(apiCache.keys.first())
+        apiCache[pkg] = detected
+        return detected
+    }
 
     override suspend fun probePaths(): ProbedPaths {
         cachedPaths?.let { return it }
