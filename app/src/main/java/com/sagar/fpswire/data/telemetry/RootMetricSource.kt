@@ -114,32 +114,32 @@ class RootMetricSource(
                     "printf 'CPU|%s|%s|%s\\n' \"\$(basename \"\$c\")\" " +
                     "\"\$(cat \"\$c/cpufreq/scaling_cur_freq\" 2>/dev/null)\" " +
                     "\"\$(cat \"\$c/cpufreq/scaling_governor\" 2>/dev/null)\"; " +
-                    "done\\n"
+                    "done\n"
             )
             paths.thermalZonePaths.forEach { (name, thermalPath) ->
                 append(
                     "printf 'THERMAL|%s|%s\\n' ${shellQuote(name)} " +
-                        "\"\$(cat ${shellQuote(thermalPath)} 2>/dev/null)\"\\n"
+                        "\"\$(cat ${shellQuote(thermalPath)} 2>/dev/null)\"\n"
                 )
             }
             if (paths.gpuFreqPath != null) {
-                append("printf 'GPU_FREQ|%s\\n' \"\$(cat ${shellQuote(paths.gpuFreqPath)} 2>/dev/null)\"\\n")
+                append("printf 'GPU_FREQ|%s\\n' \"\$(cat ${shellQuote(paths.gpuFreqPath)} 2>/dev/null)\"\n")
             }
             if (paths.gpuLoadPath != null) {
-                append("printf 'GPU_LOAD|%s\\n' \"\$(cat ${shellQuote(paths.gpuLoadPath)} 2>/dev/null)\"\\n")
+                append("printf 'GPU_LOAD|%s\\n' \"\$(cat ${shellQuote(paths.gpuLoadPath)} 2>/dev/null)\"\n")
             }
-            append("printf 'BAT_CURRENT|%s\\n' \"\$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)\"\\n")
-            append("printf 'BAT_VOLTAGE|%s\\n' \"\$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)\"\\n")
-            append("printf 'BAT_TEMP|%s\\n' \"\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)\"\\n")
-            append("printf 'BAT_LEVEL|%s\\n' \"\$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)\"\\n")
-            append("grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null | while IFS= read -r line; do printf 'MEM|%s\\n' \"\$line\"; done\\n")
+            append("printf 'BAT_CURRENT|%s\\n' \"\$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)\"\n")
+            append("printf 'BAT_VOLTAGE|%s\\n' \"\$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)\"\n")
+            append("printf 'BAT_TEMP|%s\\n' \"\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)\"\n")
+            append("printf 'BAT_LEVEL|%s\\n' \"\$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)\"\n")
+            append("grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null | while IFS= read -r line; do printf 'MEM|%s\\n' \"\$line\"; done\n")
             append(
                 "printf 'FOREGROUND|%s\\n' " +
-                    "\"\$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity|mFocusedActivity')\"\\n"
+                    "\"\$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity|mFocusedActivity')\"\n"
             )
             append(
                 "printf 'FOREGROUND_WINDOW|%s\\n' " +
-                    "\"\$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp')\"\\n"
+                    "\"\$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp')\"\n"
             )
         }
 
