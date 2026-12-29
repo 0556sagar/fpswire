@@ -7,6 +7,21 @@ import org.junit.Test
 
 class FrameMetricsCalculatorTest {
     @Test
+    fun calculatesLiveFpsFromRecentOneSecondInsteadOfOldHistory() {
+        val timestamps = mutableListOf<Long>()
+        var time = 0L
+        repeat(120) {
+            timestamps.add(time)
+            time += 16_666_667L
+        }
+        repeat(30) {
+            timestamps.add(time)
+            time += 33_333_333L
+        }
+        assertEquals(30.0, FrameMetricsCalculator.recentAverageFps(timestamps)!!, 1.0)
+    }
+
+    @Test
     fun calculatesAverageAndStutters() {
         val timestamps = mutableListOf(0L)
         repeat(99) { timestamps.add(timestamps.last() + 16_666_667L) }
