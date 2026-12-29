@@ -23,15 +23,21 @@ class GameDetectAccessibilityService : AccessibilityService() {
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
         )?.activityInfo?.packageName
         val configuredGame = SessionStore.loadProfiles(this).any { it.packageName == packageName }
+        val platformGame = runCatching {
+            packageManager.getApplicationInfo(packageName, 0).category == android.content.pm.ApplicationInfo.CATEGORY_GAME
+        }.getOrDefault(false)
+        // Profiles are an explicit override, but Android game-category apps must also
+        // auto-detect without requiring the user to add them manually first.
+        val isGame = configuredGame || platformGame
         val leavingAutoStartedGame = autoStarted &&
-            (!config.autoStart || !canDrawOverlay || packageName == homePackage || !configuredGame)
+            (!config.autoStart || !canDrawOverlay || packageName == homePackage || !isGame)
 
         if (leavingAutoStartedGame) {
             stopService(Intent(this, FpsOverlayService::class.java))
             autoStarted = false
         }
 
-        if (!config.autoStart || !canDrawOverlay || packageName == homePackage || !configuredGame) return
+        if (!config.autoStart || !canDrawOverlay || packageName == homePackage || !isGame) return
         if (!LiveStats.running.value) {
             autoStarted = try {
                 startForegroundService(Intent(this, FpsOverlayService::class.java))
