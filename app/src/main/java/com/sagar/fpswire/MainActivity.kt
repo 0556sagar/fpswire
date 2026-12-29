@@ -136,6 +136,9 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
     val overlayBackend by LiveStats.backend.collectAsState()
     val overlayError by LiveStats.startupError.collectAsState()
     val last by LiveStats.lastGame.collectAsState()
+    val deviceTelemetry by LiveStats.deviceTelemetry.collectAsState()
+    val hardware = deviceTelemetry ?: last
+    val foregroundPackage = deviceTelemetry?.foregroundPackage ?: last?.foregroundPackage
     val fps = last?.fps?.let { "%.0f".format(it) } ?: "--"
     val fpsTitle = if (last?.uiFpsOnly == true) "UI FPS estimate" else "Render-ready FPS"
     val accent = MaterialTheme.colorScheme.primary
@@ -164,7 +167,10 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("CURRENT FRAME RATE", color = accent, style = MaterialTheme.typography.labelMedium)
                     Text("$fpsTitle: $fps", fontSize = 32.sp, fontFamily = FontFamily.Monospace)
-                    Text(last?.foregroundPackage ?: "Waiting for game telemetry", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        foregroundPackage ?: if (overlayRunning) "Monitoring active · waiting for foreground app" else "Start overlay to monitor",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             UiStyle.PRO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -186,7 +192,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(fpsTitle, color = accent)
                     Text(fps, fontSize = 58.sp, fontFamily = FontFamily.Monospace)
-                    Text(last?.foregroundPackage ?: "No active game detected")
+                    Text(foregroundPackage ?: if (overlayRunning) "Device monitoring active" else "No active game detected")
                 }
             }
             UiStyle.STUDIO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -227,7 +233,10 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
         Text(statusText, color = statusColor)
         Text("Overlay backend: $overlayBackend", style = MaterialTheme.typography.bodySmall)
         overlayError?.let { Text("Overlay start failed: $it", color = WireWarn, style = MaterialTheme.typography.bodySmall) }
-        last?.foregroundPackage?.let { Text("Last reading: $it", style = MaterialTheme.typography.bodySmall) }
+        foregroundPackage?.let { Text("Foreground app: $it", style = MaterialTheme.typography.bodySmall) }
+        if (overlayRunning && deviceTelemetry != null && foregroundPackage == null) {
+            Text("Device telemetry is updating; game detection has not identified the foreground app yet.", style = MaterialTheme.typography.bodySmall, color = WireWarn)
+        }
 
         if (rootGranted == false) {
             var shizuku by remember { mutableStateOf(RootShellManager.isShizukuReady()) }
@@ -239,17 +248,17 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
         }
 
         Text("Hardware telemetry", style = MaterialTheme.typography.titleMedium)
-        val thermalZones = last?.thermalZonesC.orEmpty()
+        val thermalZones = hardware?.thermalZonesC.orEmpty()
         val telemetryCards = listOf(
             "CPU TEMP" to (Thermals.cpu(thermalZones)?.let { "%.1f°C".format(it) } ?: "N/A"),
             "GPU TEMP" to (Thermals.gpu(thermalZones)?.let { "%.1f°C".format(it) } ?: "N/A"),
             "SOC TEMP" to (Thermals.soc(thermalZones)?.let { "%.1f°C".format(it) } ?: "N/A"),
-            "CPU CLOCK" to (last?.cpuClocksKhz?.values?.maxOrNull()?.div(1000L)?.let { it.toString() + " MHz" } ?: "N/A"),
-            "GPU LOAD" to (last?.gpuLoadPercent?.let { it.toString() + "%" } ?: "N/A"),
-            "GPU CLOCK" to (last?.gpuClockMhz?.let { it.toString() + " MHz" } ?: "N/A"),
-            "RAM USED" to (last?.ramUsedMb?.let { "%.1f GB".format(it / 1024.0) } ?: "N/A"),
-            "BATTERY" to (last?.batteryLevelPct?.let { it.toString() + "%" } ?: "N/A"),
-            "BATTERY TEMP" to (last?.batteryTempC?.let { "%.1f°C".format(it) } ?: "N/A"),
+            "CPU CLOCK" to (hardware?.cpuClocksKhz?.values?.maxOrNull()?.div(1000L)?.let { it.toString() + " MHz" } ?: "N/A"),
+            "GPU LOAD" to (hardware?.gpuLoadPercent?.let { it.toString() + "%" } ?: "N/A"),
+            "GPU CLOCK" to (hardware?.gpuClockMhz?.let { it.toString() + " MHz" } ?: "N/A"),
+            "RAM USED" to (hardware?.ramUsedMb?.let { "%.1f GB".format(it / 1024.0) } ?: "N/A"),
+            "BATTERY" to (hardware?.batteryLevelPct?.let { it.toString() + "%" } ?: "N/A"),
+            "BATTERY TEMP" to (hardware?.batteryTempC?.let { "%.1f°C".format(it) } ?: "N/A"),
             "DISPLAY FPS" to (last?.displayFps?.let { "%.0f FPS".format(it) } ?: "N/A"),
             "1% LOW" to (last?.onePercentLowFps?.let { "%.0f FPS".format(it) } ?: "N/A"),
             "0.1% LOW" to (last?.zeroPointOnePercentLowFps?.let { "%.0f FPS".format(it) } ?: "N/A")

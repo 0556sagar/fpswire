@@ -188,6 +188,8 @@ class FpsOverlayService : Service() {
                     val fallbackMonitor = fallback ?: AndroidFallback(this@FpsOverlayService).also { fallback = it }
                     fallbackMonitor.fill(raw)
                 }
+                // Keep device telemetry flowing independently of game/package detection.
+                LiveStats.deviceTelemetry.value = snap
                 val hottestThermal = listOf(
                     Thermals.cpu(snap.thermalZonesC),
                     Thermals.gpu(snap.thermalZonesC),
@@ -226,7 +228,9 @@ class FpsOverlayService : Service() {
                 }
                 record(snap, profile)
                 snap.fps?.let { LiveStats.history.value = (LiveStats.history.value + it.toFloat()).takeLast(60) }
-                updateOverlay(LiveStats.lastGame.value ?: snap)
+                val currentGameSnapshot = LiveStats.lastGame.value
+                    ?.takeIf { snap.foregroundPackage != null && it.foregroundPackage == snap.foregroundPackage }
+                updateOverlay(currentGameSnapshot ?: snap)
                 delay(HARDWARE_POLL_INTERVAL_MS)
             }
         }
@@ -441,6 +445,7 @@ class FpsOverlayService : Service() {
         fallback?.stop()
         LiveStats.running.value = false
         LiveStats.backend.value = "Stopped"
+        LiveStats.deviceTelemetry.value = null
         saveSession()
         if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
             windowManager.removeView(overlayView)

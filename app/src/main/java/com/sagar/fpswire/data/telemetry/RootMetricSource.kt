@@ -135,7 +135,7 @@ class RootMetricSource(
             append("grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null | while IFS= read -r line; do printf 'MEM|%s\\n' \"\$line\"; done\\n")
             append(
                 "printf 'FOREGROUND|%s\\n' " +
-                    "\"\$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity')\"\\n"
+                    "\"\$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity|mFocusedActivity')\"\\n"
             )
             append(
                 "printf 'FOREGROUND_WINDOW|%s\\n' " +
@@ -185,9 +185,7 @@ class RootMetricSource(
                 }
                 "FOREGROUND", "FOREGROUND_WINDOW" -> {
                     if (foreground == null) {
-                        foreground = parts.getOrNull(1)?.let {
-                            Regex(" ([A-Za-z0-9_.]+)/").find(it)?.groupValues?.get(1)
-                        }
+                        foreground = ForegroundAppParser.fromComponentLine(parts.getOrNull(1).orEmpty())
                     }
                 }
             }
