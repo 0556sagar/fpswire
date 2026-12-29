@@ -101,7 +101,7 @@ object OverlayRenderer {
             }
             OverlayStyle.NEON -> {
                 chosen.chunked(2).forEachIndexed { row, items ->
-                    if (row > 0) out.append("\\n")
+                    if (row > 0) out.append("\n")
                     add("◈ ", palette.accent, true)
                     items.forEachIndexed { i, cell ->
                         if (i > 0) add("   ·   ", palette.muted)
@@ -118,7 +118,7 @@ object OverlayRenderer {
             }
             OverlayStyle.VERTICAL -> {
                 chosen.forEachIndexed { i, cell ->
-                    if (i > 0) out.append("\\n")
+                    if (i > 0) out.append("\n")
                     add(cell.label.padEnd(5), palette.muted, true)
                     add("  ", palette.muted)
                     add(cell.value, if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
@@ -130,7 +130,7 @@ object OverlayRenderer {
                     add(focus.value, palette.value, true)
                 }
                 if (chosen.size > 1) {
-                    out.append("\\n")
+                    out.append("\n")
                     for (index in 1 until chosen.size) {
                         val cell = chosen[index]
                         if (index > 1) add("   ·   ", palette.muted)
