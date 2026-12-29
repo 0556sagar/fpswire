@@ -16,13 +16,23 @@ If root/Shizuku access or the SurfaceFlinger layer is unavailable, the public-AP
 
 The floating overlay is intentionally compact to avoid hiding controls or gameplay. It starts with three readings (FPS, CPU temperature and GPU temperature), a small size and a translucent background.
 
-Five overlay presets are available:
+Thirteen overlay layouts are available, including the original designs and expanded presets:
 
 1. Minimal pill
-2. Slim bar
-3. Micro stack
-4. Glass capsule
-5. Corner HUD
+2. Classic pill (original multi-row layout)
+3. Slim bar
+4. Micro stack
+5. Glass capsule
+6. Corner HUD
+7. Neon grid
+8. Terminal
+9. Vertical stack
+10. Dual focus
+11. Retro HUD
+12. Outline bar
+13. Legacy RTSS (detailed device-and-metrics layout)
+
+Every layout can be selected globally and saved as a per-game preset. Game preset selectors use a two-column layout so options remain visible on narrow screens.
 
 The overlay can be dragged, its position is saved, and settings include opacity, text size, size scale, metric selection/order, position lock and touch-through mode. Touch-through makes the overlay non-touchable so game controls behind it can receive taps; disable it before dragging the overlay.
 

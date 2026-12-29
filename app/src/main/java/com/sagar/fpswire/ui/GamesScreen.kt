@@ -62,13 +62,17 @@ fun GamesScreen(modifier: Modifier = Modifier) {
                             })
                         }
                         if (profile != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OverlayStyle.values().filter { it != OverlayStyle.RTSS }.forEach { s ->
-                                    FilterChip(
-                                        selected = profile.overlayPreset == s.name,
-                                        onClick = { change(profile.copy(overlayPreset = s.name)) },
-                                        label = { Text(s.title) }
-                                    )
+                            OverlayStyle.values().toList().chunked(2).forEach { styleRow ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    styleRow.forEach { s ->
+                                        FilterChip(
+                                            modifier = Modifier.weight(1f),
+                                            selected = profile.overlayPreset == s.name,
+                                            onClick = { change(profile.copy(overlayPreset = s.name)) },
+                                            label = { Text(s.title, maxLines = 1) }
+                                        )
+                                    }
+                                    if (styleRow.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {

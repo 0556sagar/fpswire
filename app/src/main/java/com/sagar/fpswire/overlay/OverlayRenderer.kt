@@ -14,6 +14,8 @@ import android.widget.TextView
 import kotlin.math.roundToInt
 
 object OverlayRenderer {
+    private data class RenderState(val textKey: String, val backgroundKey: String)
+
     private data class Palette(
         val accent: Int,
         val value: Int,
@@ -43,7 +45,7 @@ object OverlayRenderer {
             OverlayStyle.STACK -> Palette(CYAN, WHITE, 0xFF91A7B3.toInt(), 0xFF0B1119.toInt(), 0xFF3B85A7.toInt(), 12f, 8, 5, 4, 2)
             OverlayStyle.GLASS -> Palette(0xFFD6CBFF.toInt(), WHITE, 0xFFBEC3D7.toInt(), 0xFF1E1B39.toInt(), 0xFF8E83FF.toInt(), 22f, 10, 5, 3, 1)
             OverlayStyle.HUD -> Palette(AMBER, 0xFFF9F1D9.toInt(), 0xFFC6B88D.toInt(), 0xFF1A1A13.toInt(), 0xFF9B8648.toInt(), 5f, 7, 3, 3, 1)
-            OverlayStyle.NEON -> Palette(0xFF65F4FF.toInt(), 0xFFE9FCFF.toInt(), 0xFF83AEB8.toInt(), 0xFF06151D.toInt(), 0xFF00CBEA.toInt(), 15f, 9, 5, 5, 2)
+            OverlayStyle.NEON -> Palette(0xFF65F4FF.toInt(), 0xFFE9FCFF.toInt(), 0xFF83AEB8.toInt(), 0xFF06151D.toInt(), 0xFF00CBEA.toInt(), 15f, 9, 5, 5, 3)
             OverlayStyle.TERMINAL -> Palette(0xFF80FF9B.toInt(), 0xFFD9FFE1.toInt(), 0xFF69A97B.toInt(), 0xFF07140B.toInt(), 0xFF36BD62.toInt(), 5f, 8, 4, 5, 2)
             OverlayStyle.VERTICAL -> Palette(0xFFC5A5FF.toInt(), 0xFFF1ECFF.toInt(), 0xFFA9A0C5.toInt(), 0xFF151126.toInt(), 0xFF8065D9.toInt(), 14f, 10, 6, 5, 5)
             OverlayStyle.DUAL -> Palette(0xFFFFB56B.toInt(), 0xFFFFF5E8.toInt(), 0xFFC3A58B.toInt(), 0xFF1D1512.toInt(), 0xFFDB8747.toInt(), 18f, 11, 6, 5, 2)
@@ -192,7 +194,6 @@ object OverlayRenderer {
         }
 
         val nextText = out.toString()
-        if (view.text.toString() != nextText) view.text = out
         val effectiveTextSize = config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f)
         val gravity = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.VERTICAL, OverlayStyle.RTSS)) {
             Gravity.CENTER_VERTICAL or Gravity.START
@@ -209,11 +210,16 @@ object OverlayRenderer {
         val widthCap = if (style == OverlayStyle.RTSS) 0.96f else 0.72f
         val maxWidth = (view.resources.displayMetrics.widthPixels * widthFraction * config.sizeScale).roundToInt()
             .coerceAtMost((view.resources.displayMetrics.widthPixels * widthCap).roundToInt())
+        val textKey = listOf(style.name, nextText, palette.accent, palette.value, palette.muted).joinToString(":")
         val backgroundKey = listOf(
             style.name, config.opacity, config.sizeScale, effectiveTextSize, palette.value,
             palette.maxLines, gravity, palette.background, palette.border, maxWidth
         ).joinToString(":")
-        if (view.tag != backgroundKey) {
+        val cachedState = view.tag as? RenderState
+        if (view.text.toString() != nextText || cachedState?.textKey != textKey) {
+            view.text = out
+        }
+        if (cachedState?.backgroundKey != backgroundKey) {
             view.textSize = effectiveTextSize
             view.setTextColor(palette.value)
             view.typeface = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.RETRO, OverlayStyle.RTSS)) {
@@ -244,7 +250,7 @@ object OverlayRenderer {
                 cornerRadius = dp(view, palette.radiusDp.roundToInt()).toFloat()
                 setStroke(dp(view, 1), Color.argb(95, Color.red(palette.border), Color.green(palette.border), Color.blue(palette.border)))
             }
-            view.tag = backgroundKey
         }
+        view.tag = RenderState(textKey, backgroundKey)
     }
 }
