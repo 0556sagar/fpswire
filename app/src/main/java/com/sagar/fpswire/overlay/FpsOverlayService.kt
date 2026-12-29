@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -298,6 +299,7 @@ class FpsOverlayService : Service() {
     private fun startFramePolling() {
         serviceScope.launch {
             while (isActive) {
+                val sampleStartedMs = SystemClock.elapsedRealtime()
                 val current = LiveStats.lastGame.value
                 val pkg = current?.foregroundPackage
                 if (hasPrivilegedAccess && pkg != null && pkg == activeGamePackage) {
@@ -315,7 +317,7 @@ class FpsOverlayService : Service() {
                         val renderedFrames = data.frameTimestampsNs
                         val renderStats = FrameMetricsCalculator.compute(renderedFrames)
                         val displayStats = renderStats
-                        // Use a one-second rolling window for the live number, not the entire
+                        // Use a short rolling window for the live number, not the entire
                         // 128-frame SurfaceFlinger history (which can hide sudden FPS drops).
                         val newestFrameNs = renderedFrames.lastOrNull()
                         val frameAgeNs = newestFrameNs?.let { (System.nanoTime() - it).coerceAtLeast(0L) }
@@ -360,7 +362,12 @@ class FpsOverlayService : Service() {
                         }
                     }
                 }
-                delay(FRAME_POLL_INTERVAL_MS)
+                // Keep a 50ms start-to-start target without adding another 50ms after
+                // a slow dumpsys call. If the device cannot complete a read in 50ms,
+                // sampling naturally runs at the fastest safe non-overlapping cadence.
+                val remainingMs = FRAME_POLL_INTERVAL_MS -
+                    (SystemClock.elapsedRealtime() - sampleStartedMs)
+                delay(remainingMs.coerceAtLeast(1L))
             }
         }
     }
