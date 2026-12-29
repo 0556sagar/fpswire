@@ -18,7 +18,7 @@ class FrameMetricsCalculatorTest {
             timestamps.add(time)
             time += 33_333_333L
         }
-        assertEquals(30.0, FrameMetricsCalculator.recentAverageFps(timestamps)!!, 1.0)
+        assertEquals(30.0, FrameMetricsCalculator.recentAverageFps(timestamps, 500_000_000L)!!, 1.0)
     }
 
     @Test
