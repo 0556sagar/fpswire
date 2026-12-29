@@ -10,10 +10,11 @@ import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import com.sagar.fpswire.data.storage.SessionRecord
 import java.io.File
+import java.util.Locale
 
 object Report {
     private fun lines(s: SessionRecord): List<String> {
-        fun n(v: Double?) = v?.let { "%.1f".format(it) } ?: "N/A"
+        fun n(v: Double?) = v?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A"
         return listOf(
             s.packageName, "Avg render-ready FPS: ${n(s.avgFps)}", "Avg displayed FPS: ${n(s.avgDisplayFps)}", "1% low: ${n(s.onePercentLow)}",
             "0.1% low: ${n(s.zeroPointOnePercentLow)}", "Peak temperature: ${n(s.maxTemperatureC)} C",
@@ -39,20 +40,27 @@ object Report {
 
     fun card(context: Context, s: SessionRecord) {
         val bitmap = Bitmap.createBitmap(640, 600, Bitmap.Config.ARGB_8888)
-        draw(Canvas(bitmap), s)
-        val file = File(context.cacheDir, "fpswire-card.png")
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        send(context, file, "image/png")
+        val file = File(context.cacheDir, "fpswire-card-${s.id}.png")
+        try {
+            draw(Canvas(bitmap), s)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            send(context, file, "image/png")
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     fun pdf(context: Context, s: SessionRecord) {
         val doc = PdfDocument()
-        val page = doc.startPage(PdfDocument.PageInfo.Builder(640, 600, 1).create())
-        draw(page.canvas, s)
-        doc.finishPage(page)
-        val file = File(context.cacheDir, "fpswire-report.pdf")
-        file.outputStream().use { doc.writeTo(it) }
-        doc.close()
-        send(context, file, "application/pdf")
+        try {
+            val page = doc.startPage(PdfDocument.PageInfo.Builder(640, 600, 1).create())
+            draw(page.canvas, s)
+            doc.finishPage(page)
+            val file = File(context.cacheDir, "fpswire-report-${s.id}.pdf")
+            file.outputStream().use { doc.writeTo(it) }
+            send(context, file, "application/pdf")
+        } finally {
+            doc.close()
+        }
     }
 }

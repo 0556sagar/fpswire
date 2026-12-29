@@ -46,4 +46,4 @@ Session history can include average FPS, 1% and 0.1% lows, stutters, thermal-thr
 
 ## Build
 
-The project uses Kotlin, Jetpack Compose and Gradle. GitHub Actions runs unit tests and builds a debug APK on pushes to `main`.
+The project uses Kotlin, Jetpack Compose, Android Gradle Plugin 8.7.2 and Gradle 8.9. GitHub Actions runs unit tests, Android Lint and a debug APK build on pushes to `main`. Release builds receive a matching incremented Android `versionCode` and semantic `versionName`.
