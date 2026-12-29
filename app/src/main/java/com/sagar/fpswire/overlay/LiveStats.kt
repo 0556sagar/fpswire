@@ -10,6 +10,7 @@ object LiveStats {
     val history = MutableStateFlow<List<Float>>(emptyList())
     val backend = MutableStateFlow("Not started")
     val startupError = MutableStateFlow<String?>(null)
+    val telemetryError = MutableStateFlow<String?>(null)
     /** Latest device-wide reading; this updates even when no game package is identified. */
     val deviceTelemetry = MutableStateFlow<TelemetrySnapshot?>(null)
 }

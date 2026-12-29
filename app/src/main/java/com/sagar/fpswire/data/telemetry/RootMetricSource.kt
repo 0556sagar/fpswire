@@ -9,6 +9,8 @@ class RootMetricSource(
     private val sfMethod: SfMethod = SfMethod.LATENCY
 ) : MetricSource {
     private var cachedPaths: ProbedPaths? = null
+    private var lastPathsProbeMs = 0L
+    private val pathProbeIntervalMs = 30_000L
     // --latency returns a rolling frame-timestamp buffer. Cache the game layer
     // instead of running "dumpsys SurfaceFlinger --list" on every poll.
     private val frameReadMutex = Mutex()
@@ -54,21 +56,37 @@ class RootMetricSource(
     // Cache positive and negative results so unsupported devices do not run
     // repeated dumpsys GPU/gfxinfo commands every hardware polling interval.
     private val apiCache = mutableMapOf<String, String?>()
+    private val apiCacheAtMs = mutableMapOf<String, Long>()
+    private val negativeApiCacheTtlMs = 60_000L
 
     private suspend fun graphicsApi(pkg: String): String? {
-        if (apiCache.containsKey(pkg)) return apiCache[pkg]
+        val now = SystemClock.elapsedRealtime()
+        if (apiCache.containsKey(pkg)) {
+            val cached = apiCache[pkg]
+            val age = now - (apiCacheAtMs[pkg] ?: 0L)
+            if (cached != null || age < negativeApiCacheTtlMs) return cached
+        }
+        val quotedPackage = shellQuote(pkg)
         val detected = GraphicsApiParser.fromGpuDump(
             RootShellManager.exec("dumpsys gpu").joinToString("\n"), pkg
         ) ?: GraphicsApiParser.fromGfxInfo(
-            RootShellManager.exec("dumpsys gfxinfo $pkg | grep Pipeline").joinToString("\n")
+            RootShellManager.exec("dumpsys gfxinfo $quotedPackage | grep Pipeline").joinToString("\n")
         )
-        if (apiCache.size >= 32) apiCache.remove(apiCache.keys.first())
+        if (apiCache.size >= 32) {
+            val oldest = apiCacheAtMs.minByOrNull { it.value }?.key ?: apiCache.keys.first()
+            apiCache.remove(oldest)
+            apiCacheAtMs.remove(oldest)
+        }
         apiCache[pkg] = detected
+        apiCacheAtMs[pkg] = now
         return detected
     }
 
     override suspend fun probePaths(): ProbedPaths {
-        cachedPaths?.let { return it }
+        val now = SystemClock.elapsedRealtime()
+        cachedPaths?.let { cached ->
+            if (now - lastPathsProbeMs < pathProbeIntervalMs) return cached
+        }
 
         val candidatesGpuFreq = listOf(
             "/proc/gpufreqv2/gpufreq_status",
@@ -97,7 +115,10 @@ class RootMetricSource(
             }
         }
 
-        return ProbedPaths(gpuFreq, gpuLoad, thermals).also { cachedPaths = it }
+        return ProbedPaths(gpuFreq, gpuLoad, thermals).also {
+            cachedPaths = it
+            lastPathsProbeMs = now
+        }
     }
 
     suspend fun readFrameData(packageName: String?): SurfaceFlingerFrameData = readSurfaceFlinger(packageName)

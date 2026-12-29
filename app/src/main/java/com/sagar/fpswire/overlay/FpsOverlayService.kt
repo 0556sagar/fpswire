@@ -174,66 +174,83 @@ class FpsOverlayService : Service() {
     private fun startPolling() {
         serviceScope.launch {
             while (isActive) {
-                val rootReady = RootShellManager.isRootAvailable()
-                val shizukuReady = !rootReady && RootShellManager.isShizukuReady()
-                val privileged = rootReady || shizukuReady
-                hasPrivilegedAccess = privileged
-                LiveStats.backend.value = when {
-                    rootReady -> "ROOT"
-                    shizukuReady -> "SHIZUKU"
-                    else -> "ANDROID FALLBACK"
+                try {
+                    pollSnapshot()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    LiveStats.telemetryError.value =
+                        "Telemetry: ${error.message ?: error.javaClass.simpleName}"
+                    LiveStats.backend.value = "${LiveStats.backend.value} · ERROR"
                 }
-                val raw = metricSource.readSnapshot()
-                val snap = if (privileged) raw else {
-                    val fallbackMonitor = fallback ?: AndroidFallback(this@FpsOverlayService).also { fallback = it }
-                    fallbackMonitor.fill(raw)
-                }
-                // Keep device telemetry flowing independently of game/package detection.
-                LiveStats.deviceTelemetry.value = snap
-                val hottestThermal = listOf(
-                    Thermals.cpu(snap.thermalZonesC),
-                    Thermals.gpu(snap.thermalZonesC),
-                    Thermals.soc(snap.thermalZonesC)
-                ).filterNotNull().maxOrNull()
-                val fpsForThermal = LiveStats.lastGame.value
-                    ?.takeIf { it.foregroundPackage == snap.foregroundPackage }?.fps
-                val throttleEvent = if (fpsForThermal != null) {
-                    throttleDetector.evaluate(
-                        ThrottleSample(
-                            timestampMs = System.currentTimeMillis(),
-                            fps = fpsForThermal,
-                            maxTempC = hottestThermal,
-                            maxCpuClockKhz = snap.cpuClocksKhz.values.maxOrNull()
-                        )
-                    )
-                } else null
-                if (throttleEvent != null && !throttleActive) throttleCount++
-                throttleActive = throttleEvent != null
-
-                val profile = SessionStore.loadProfiles(this@FpsOverlayService)
-                    .associateBy { it.packageName }
-                profilesByPackage = profile
-                if (snap.foregroundPackage != null && snap.foregroundPackage != packageName) {
-                    val previous = LiveStats.lastGame.value
-                    LiveStats.lastGame.value = if (previous?.foregroundPackage == snap.foregroundPackage) {
-                        snap.copy(
-                            fps = previous.fps,
-                            displayFps = previous.displayFps,
-                            onePercentLowFps = previous.onePercentLowFps,
-                            zeroPointOnePercentLowFps = previous.zeroPointOnePercentLowFps,
-                            stutterCount = previous.stutterCount,
-                            frameTimestampsNs = previous.frameTimestampsNs
-                        )
-                    } else snap
-                }
-                record(snap, profile)
-                snap.fps?.let { LiveStats.history.value = (LiveStats.history.value + it.toFloat()).takeLast(60) }
-                val currentGameSnapshot = LiveStats.lastGame.value
-                    ?.takeIf { snap.foregroundPackage != null && it.foregroundPackage == snap.foregroundPackage }
-                updateOverlay(currentGameSnapshot ?: snap)
                 delay(HARDWARE_POLL_INTERVAL_MS)
             }
         }
+    }
+
+    private suspend fun pollSnapshot() {
+        val rootReady = RootShellManager.isRootAvailable()
+        val shizukuReady = !rootReady && RootShellManager.isShizukuReady()
+        val privileged = rootReady || shizukuReady
+        hasPrivilegedAccess = privileged
+        LiveStats.backend.value = when {
+            rootReady -> "ROOT"
+            shizukuReady -> "SHIZUKU"
+            else -> "ANDROID FALLBACK"
+        }
+        val raw = metricSource.readSnapshot()
+        val snap = if (privileged) raw else {
+            val fallbackMonitor = fallback ?: AndroidFallback(this@FpsOverlayService).also { fallback = it }
+            fallbackMonitor.fill(raw)
+        }
+        LiveStats.deviceTelemetry.value = snap
+        LiveStats.telemetryError.value = RootShellManager.lastError?.takeIf { privileged }
+
+        val hottestThermal = listOf(
+            Thermals.cpu(snap.thermalZonesC),
+            Thermals.gpu(snap.thermalZonesC),
+            Thermals.soc(snap.thermalZonesC)
+        ).filterNotNull().maxOrNull()
+        val fpsForThermal = LiveStats.lastGame.value
+            ?.takeIf { it.foregroundPackage == snap.foregroundPackage }?.fps
+        val throttleEvent = if (fpsForThermal != null) {
+            throttleDetector.evaluate(
+                ThrottleSample(
+                    timestampMs = System.currentTimeMillis(),
+                    fps = fpsForThermal,
+                    maxTempC = hottestThermal,
+                    maxCpuClockKhz = snap.cpuClocksKhz.values.maxOrNull()
+                )
+            )
+        } else null
+        if (throttleEvent != null && !throttleActive) throttleCount++
+        throttleActive = throttleEvent != null
+
+        val profile = SessionStore.loadProfiles(this@FpsOverlayService)
+            .associateBy { it.packageName }
+        profilesByPackage = profile
+        if (snap.foregroundPackage != null && snap.foregroundPackage != packageName) {
+            val previous = LiveStats.lastGame.value
+            LiveStats.lastGame.value = if (previous?.foregroundPackage == snap.foregroundPackage) {
+                snap.copy(
+                    fps = previous.fps,
+                    displayFps = previous.displayFps,
+                    onePercentLowFps = previous.onePercentLowFps,
+                    zeroPointOnePercentLowFps = previous.zeroPointOnePercentLowFps,
+                    stutterCount = previous.stutterCount,
+                    frameTimestampsNs = previous.frameTimestampsNs
+                )
+            } else snap
+        }
+        record(snap, profile)
+        // The graph is specifically a SurfaceFlinger render-ready graph; never mix in
+        // AndroidFallback's UI callback rate and label it as game render FPS.
+        if (!snap.uiFpsOnly) {
+            snap.fps?.let { LiveStats.history.value = (LiveStats.history.value + it.toFloat()).takeLast(60) }
+        }
+        val currentGameSnapshot = LiveStats.lastGame.value
+            ?.takeIf { snap.foregroundPackage != null && it.foregroundPackage == snap.foregroundPackage }
+        updateOverlay(currentGameSnapshot ?: snap)
     }
 
     private fun updateOverlay(snap: TelemetrySnapshot) {
@@ -272,7 +289,14 @@ class FpsOverlayService : Service() {
                 val current = LiveStats.lastGame.value
                 val pkg = current?.foregroundPackage
                 if (hasPrivilegedAccess && pkg != null && pkg == activeGamePackage) {
-                    val data = runCatching { metricSource.readFrameData(pkg) }.getOrNull()
+                    val data = try {
+                        metricSource.readFrameData(pkg)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        LiveStats.telemetryError.value = "SurfaceFlinger: ${error.message ?: error.javaClass.simpleName}"
+                        null
+                    }
                     if (data != null && (data.frameTimestampsNs.size >= 2 || data.frameReadyTimestampsNs.size >= 2)) {
                         val renderedFrames = data.frameReadyTimestampsNs
                             .takeIf { it.size >= 2 } ?: data.frameTimestampsNs
@@ -372,6 +396,7 @@ class FpsOverlayService : Service() {
             maxTemperatureC = null
             startMs = System.currentTimeMillis()
             if (wanted) updateMaxTemperature(snap)
+            LiveStats.history.value = emptyList()
             lastReadyFrameNs = 0L
             lastDisplayFrameNs = 0L
             return
@@ -446,9 +471,11 @@ class FpsOverlayService : Service() {
         LiveStats.running.value = false
         LiveStats.backend.value = "Stopped"
         LiveStats.deviceTelemetry.value = null
-        saveSession()
+        LiveStats.lastGame.value = null
+        LiveStats.history.value = emptyList()
+        runCatching { saveSession() }
         if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
-            windowManager.removeView(overlayView)
+            runCatching { windowManager.removeView(overlayView) }
         }
         overlayParams = null
         super.onDestroy()

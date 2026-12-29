@@ -71,14 +71,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            var amoled by remember { mutableStateOf(false) }
+            var amoled by remember {
+                mutableStateOf(
+                    getSharedPreferences("fpswire_ui", MODE_PRIVATE).getBoolean("amoled", false)
+                )
+            }
             var uiStyle by remember { mutableStateOf(UiStyle.load(this@MainActivity)) }
             FPSWireTheme(amoled = amoled) {
                 FPSWireStyleTheme(style = uiStyle, amoled = amoled) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         FPSWireScaffold(
                             amoled = amoled,
-                            onToggleAmoled = { amoled = it },
+                            onToggleAmoled = {
+                                amoled = it
+                                getSharedPreferences("fpswire_ui", MODE_PRIVATE).edit().putBoolean("amoled", it).apply()
+                            },
                             uiStyle = uiStyle,
                             onUiStyleChange = {
                                 uiStyle = it
@@ -135,12 +142,17 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
     val overlayRunning by LiveStats.running.collectAsState()
     val overlayBackend by LiveStats.backend.collectAsState()
     val overlayError by LiveStats.startupError.collectAsState()
+    val telemetryError by LiveStats.telemetryError.collectAsState()
     val last by LiveStats.lastGame.collectAsState()
     val deviceTelemetry by LiveStats.deviceTelemetry.collectAsState()
     val hardware = deviceTelemetry ?: last
     val foregroundPackage = deviceTelemetry?.foregroundPackage ?: last?.foregroundPackage
     val fps = last?.fps?.let { "%.0f".format(it) } ?: "--"
-    val fpsTitle = if (last?.uiFpsOnly == true) "UI FPS estimate" else "Render-ready FPS"
+    val fpsTitle = when {
+        last?.uiFpsOnly == true -> "Android UI FPS"
+        last?.fps != null -> "Render-ready FPS"
+        else -> "FPS"
+    }
     val accent = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(Unit) { rootGranted = RootShellManager.isRootAvailable() }
@@ -233,6 +245,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
         Text(statusText, color = statusColor)
         Text("Overlay backend: $overlayBackend", style = MaterialTheme.typography.bodySmall)
         overlayError?.let { Text("Overlay start failed: $it", color = WireWarn, style = MaterialTheme.typography.bodySmall) }
+        telemetryError?.let { Text("Telemetry warning: $it", color = WireWarn, style = MaterialTheme.typography.bodySmall) }
         foregroundPackage?.let { Text("Foreground app: $it", style = MaterialTheme.typography.bodySmall) }
         if (overlayRunning && deviceTelemetry != null && foregroundPackage == null) {
             Text("Device telemetry is updating; game detection has not identified the foreground app yet.", style = MaterialTheme.typography.bodySmall, color = WireWarn)
@@ -291,12 +304,17 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
                     return@Button
                 }
                 val serviceIntent = Intent(context, FpsOverlayService::class.java)
-                if (overlayRunning) {
-                    context.stopService(serviceIntent)
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(serviceIntent)
-                } else {
-                    context.startService(serviceIntent)
+                try {
+                    if (overlayRunning) {
+                        context.stopService(serviceIntent)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(serviceIntent)
+                    } else {
+                        context.startService(serviceIntent)
+                    }
+                    LiveStats.startupError.value = null
+                } catch (error: Exception) {
+                    LiveStats.startupError.value = error.message ?: error.javaClass.simpleName
                 }
             }
         ) { Text(if (overlayRunning) "Stop Overlay" else "Start Overlay") }

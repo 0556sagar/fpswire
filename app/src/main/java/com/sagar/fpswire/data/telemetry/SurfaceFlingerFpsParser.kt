@@ -77,6 +77,9 @@ object SurfaceFlingerFpsParser {
             ?: own.lastOrNull { it.contains("SurfaceView") || it.contains("BLAST") }
     }
 
+    private fun shellQuote(value: String): String =
+        "'" + value.replace("'", "'\\''") + "'"
+
     suspend fun getActiveLayer(packageName: String? = null): String? =
         pickLayer(RootShellManager.exec("dumpsys SurfaceFlinger --list"), packageName)
 
@@ -84,7 +87,7 @@ object SurfaceFlingerFpsParser {
         return when (method) {
             SfMethod.LATENCY -> {
                 val targetLayer = layer ?: getActiveLayer(packageName) ?: return SurfaceFlingerFrameData(method, emptyList(), null)
-                val out = RootShellManager.exec("dumpsys SurfaceFlinger --latency \"$targetLayer\"")
+                val out = RootShellManager.exec("dumpsys SurfaceFlinger --latency ${shellQuote(targetLayer)}")
                 parseLatencyOutput(out)
             }
             SfMethod.TIMESTATS -> {
