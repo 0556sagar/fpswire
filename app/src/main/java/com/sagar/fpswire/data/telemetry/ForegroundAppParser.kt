@@ -11,4 +11,8 @@ object ForegroundAppParser {
 
     fun fromComponentLine(line: String): String? =
         componentPattern.findAll(line).lastOrNull()?.groupValues?.get(1)
+
+    /** Accessibility observes window focus directly; prefer it over a possibly stale vendor dumpsys result. */
+    fun resolveForeground(rootPackage: String?, accessibilityPackage: String?): String? =
+        accessibilityPackage?.takeIf { it.isNotBlank() } ?: rootPackage?.takeIf { it.isNotBlank() }
 }
