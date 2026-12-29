@@ -55,21 +55,27 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
         }
         Text(uiStyle.subtitle, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
-        Text("Overlay preview (sample values)", style = MaterialTheme.typography.titleMedium)
+        Text("Overlay preview · sample values", style = MaterialTheme.typography.titleMedium)
         AndroidView(
+            modifier = Modifier.fillMaxWidth(),
             factory = { TextView(it).apply { typeface = android.graphics.Typeface.MONOSPACE; setPadding(24, 12, 24, 12) } },
             update = { OverlayRenderer.render(it, config, OverlayFormatter.cells(sample, config.metrics)) }
         )
         Text("Overlay Style", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OverlayStyle.values().filter { it != OverlayStyle.RTSS }.forEach { s ->
-                FilterChip(
-                    selected = config.style == s,
-                    onClick = { update(config.copy(style = s)) },
-                    label = { Text(s.title) }
-                )
+        OverlayStyle.values().filter { it != OverlayStyle.RTSS }.toList().chunked(2).forEach { styleRow ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                styleRow.forEach { s ->
+                    FilterChip(
+                        modifier = Modifier.weight(1f),
+                        selected = config.style == s,
+                        onClick = { update(config.copy(style = s)) },
+                        label = { Text(s.title, maxLines = 1) }
+                    )
+                }
+                if (styleRow.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        Text(config.style.description, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         Text("Text size")
         Slider(config.textSize, { update(config.copy(textSize = it)) }, valueRange = 10f..16f)
         Text("Background opacity")

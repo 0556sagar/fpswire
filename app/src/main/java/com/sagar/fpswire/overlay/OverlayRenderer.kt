@@ -41,6 +41,12 @@ object OverlayRenderer {
             OverlayStyle.STACK -> Palette(CYAN, WHITE, 0xFF91A7B3.toInt(), 0xFF0B1119.toInt(), 0xFF3B85A7.toInt(), 12f, 8, 5, 4, 2)
             OverlayStyle.GLASS -> Palette(0xFFD6CBFF.toInt(), WHITE, 0xFFBEC3D7.toInt(), 0xFF1E1B39.toInt(), 0xFF8E83FF.toInt(), 22f, 10, 5, 3, 1)
             OverlayStyle.HUD -> Palette(AMBER, 0xFFF9F1D9.toInt(), 0xFFC6B88D.toInt(), 0xFF1A1A13.toInt(), 0xFF9B8648.toInt(), 5f, 7, 3, 3, 1)
+            OverlayStyle.NEON -> Palette(0xFF65F4FF.toInt(), 0xFFE9FCFF.toInt(), 0xFF83AEB8.toInt(), 0xFF06151D.toInt(), 0xFF00CBEA.toInt(), 15f, 9, 5, 5, 2)
+            OverlayStyle.TERMINAL -> Palette(0xFF80FF9B.toInt(), 0xFFD9FFE1.toInt(), 0xFF69A97B.toInt(), 0xFF07140B.toInt(), 0xFF36BD62.toInt(), 5f, 8, 4, 5, 2)
+            OverlayStyle.VERTICAL -> Palette(0xFFC5A5FF.toInt(), 0xFFF1ECFF.toInt(), 0xFFA9A0C5.toInt(), 0xFF151126.toInt(), 0xFF8065D9.toInt(), 14f, 10, 6, 5, 5)
+            OverlayStyle.DUAL -> Palette(0xFFFFB56B.toInt(), 0xFFFFF5E8.toInt(), 0xFFC3A58B.toInt(), 0xFF1D1512.toInt(), 0xFFDB8747.toInt(), 18f, 11, 6, 5, 2)
+            OverlayStyle.RETRO -> Palette(0xFFFFD166.toInt(), 0xFFEFFFCB.toInt(), 0xFFB6C18D.toInt(), 0xFF11170C.toInt(), 0xFF9BAE42.toInt(), 4f, 9, 4, 5, 2)
+            OverlayStyle.OUTLINE -> Palette(0xFF8EB7FF.toInt(), 0xFFEAF2FF.toInt(), 0xFF9AAFCB.toInt(), 0xFF0C1728.toInt(), 0xFF548BDD.toInt(), 6f, 8, 3, 5, 1)
             OverlayStyle.RTSS -> error("Legacy style is normalized above")
         }
 
@@ -93,17 +99,77 @@ object OverlayRenderer {
                     add(cell.value, palette.value, true)
                 }
             }
+            OverlayStyle.NEON -> {
+                chosen.chunked(2).forEachIndexed { row, items ->
+                    if (row > 0) out.append("\\n")
+                    add("◈ ", palette.accent, true)
+                    items.forEachIndexed { i, cell ->
+                        if (i > 0) add("   ·   ", palette.muted)
+                        add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
+                    }
+                }
+            }
+            OverlayStyle.TERMINAL -> {
+                chosen.forEachIndexed { i, cell ->
+                    if (i > 0) add("   ", palette.muted)
+                    add("$ ", palette.accent, true)
+                    add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
+                }
+            }
+            OverlayStyle.VERTICAL -> {
+                chosen.forEachIndexed { i, cell ->
+                    if (i > 0) out.append("\\n")
+                    add(cell.label.padEnd(5), palette.muted, true)
+                    add("  ", palette.muted)
+                    add(cell.value, if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
+                }
+            }
+            OverlayStyle.DUAL -> {
+                chosen.firstOrNull()?.let { focus ->
+                    add(focus.label + "  ", palette.accent, true)
+                    add(focus.value, palette.value, true)
+                }
+                if (chosen.size > 1) {
+                    out.append("\\n")
+                    for (index in 1 until chosen.size) {
+                        val cell = chosen[index]
+                        if (index > 1) add("   ·   ", palette.muted)
+                        add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
+                    }
+                }
+            }
+            OverlayStyle.RETRO -> {
+                add("[ ", palette.accent, true)
+                chosen.forEachIndexed { i, cell ->
+                    if (i > 0) add("  |  ", palette.muted)
+                    add(cell.label + ":" + cell.value, if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
+                }
+                add(" ]", palette.accent, true)
+            }
+            OverlayStyle.OUTLINE -> {
+                add("‹ ", palette.accent, true)
+                chosen.forEachIndexed { i, cell ->
+                    if (i > 0) add("  •  ", palette.muted)
+                    add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value)
+                }
+                add(" ›", palette.accent, true)
+            }
             OverlayStyle.RTSS -> Unit
         }
 
         val nextText = out.toString()
         if (view.text.toString() != nextText) view.text = out
         val effectiveTextSize = config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f)
-        val gravity = if (style == OverlayStyle.HUD) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
+        val gravity = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.VERTICAL)) {
+            Gravity.CENTER_VERTICAL or Gravity.START
+        } else {
+            Gravity.CENTER
+        }
         val horizontalPadding = dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt())
         val verticalPadding = dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt())
-        val maxWidth = (view.resources.displayMetrics.widthPixels * 0.48f * config.sizeScale).roundToInt()
-            .coerceAtMost((view.resources.displayMetrics.widthPixels * 0.58f).roundToInt())
+        val widthFraction = if (style == OverlayStyle.DUAL) 0.64f else 0.48f
+        val maxWidth = (view.resources.displayMetrics.widthPixels * widthFraction * config.sizeScale).roundToInt()
+            .coerceAtMost((view.resources.displayMetrics.widthPixels * 0.72f).roundToInt())
         val backgroundKey = listOf(
             style.name, config.opacity, config.sizeScale, effectiveTextSize, palette.value,
             palette.maxLines, gravity, palette.background, palette.border, maxWidth
@@ -111,7 +177,11 @@ object OverlayRenderer {
         if (view.tag != backgroundKey) {
             view.textSize = effectiveTextSize
             view.setTextColor(palette.value)
-            view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            view.typeface = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.RETRO)) {
+                Typeface.MONOSPACE
+            } else {
+                Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
             view.includeFontPadding = false
             view.maxLines = palette.maxLines
             view.ellipsize = TextUtils.TruncateAt.END
@@ -124,7 +194,12 @@ object OverlayRenderer {
             if (view.maxWidth != maxWidth) view.maxWidth = maxWidth
             view.background = GradientDrawable().apply {
                 val userAlpha = (config.opacity.coerceIn(0.12f, 0.65f) * 255).roundToInt()
-                val styleFactor = if (style == OverlayStyle.GLASS) 0.62f else if (style == OverlayStyle.SLIM) 0.78f else 1f
+                val styleFactor = when (style) {
+                    OverlayStyle.GLASS -> 0.62f
+                    OverlayStyle.SLIM -> 0.78f
+                    OverlayStyle.NEON -> 0.90f
+                    else -> 1f
+                }
                 val baseAlpha = (userAlpha * styleFactor).roundToInt().coerceIn(18, 150)
                 setColor(Color.argb(baseAlpha, Color.red(palette.background), Color.green(palette.background), Color.blue(palette.background)))
                 cornerRadius = dp(view, palette.radiusDp.roundToInt()).toFloat()

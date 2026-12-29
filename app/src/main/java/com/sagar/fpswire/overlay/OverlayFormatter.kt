@@ -10,6 +10,12 @@ enum class OverlayStyle(val title: String, val description: String) {
     STACK("Micro stack", "Two compact rows"),
     GLASS("Glass capsule", "Light translucent panel"),
     HUD("Corner HUD", "Tiny technical readout"),
+    NEON("Neon grid", "Glowing two-row gaming readout"),
+    TERMINAL("Terminal", "Monospace command-line layout"),
+    VERTICAL("Vertical stack", "One metric per line"),
+    DUAL("Dual focus", "Large primary FPS with side stats"),
+    RETRO("Retro HUD", "Classic amber instrument panel"),
+    OUTLINE("Outline bar", "Thin framed metric strip"),
     RTSS("Legacy RTSS", "Previous detailed layout")
 }
 
