@@ -73,7 +73,7 @@ object RootShellManager {
             start()
         }
 
-        try {
+        return try {
             if (!process.waitFor(SHIZUKU_COMMAND_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 throw TimeoutException("Shizuku command timed out after ${SHIZUKU_COMMAND_TIMEOUT_MS / 1000}s")
             }
