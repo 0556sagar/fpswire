@@ -26,9 +26,9 @@ class SurfaceFlingerFpsParserTest {
         val lines = listOf(
             "16666666",
             "0 1000000000 900000000",
-            "0 1033333333 916666667",
-            "0 1066666666 933333334",
-            "0 1100000000 950000001"
+            "0 1016666667 933333333",
+            "0 1033333334 966666666",
+            "0 1050000001 1000000000"
         )
         val data = SurfaceFlingerFpsParser.parseLatencyOutput(lines)
         assertEquals(60.0, data.estimatedFps!!, 1.0)
