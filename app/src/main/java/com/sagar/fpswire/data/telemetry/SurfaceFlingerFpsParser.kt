@@ -34,8 +34,9 @@ object SurfaceFlingerFpsParser {
 
         val presented = actualPresent.distinct().sorted()
         val ready = frameReady.distinct().sorted()
-        val rateTimestamps = if (ready.size >= 2) ready else presented
-        val fps = estimateFps(rateTimestamps)
+        // Column 2 is SurfaceFlinger actual-present time. Use it for the user-visible
+        // FPS value; column 3 is frame-ready timing and can precede actual display.
+        val fps = estimateFps(presented)
 
         return SurfaceFlingerFrameData(
             method = SfMethod.LATENCY,
