@@ -1,5 +1,6 @@
 package com.sagar.fpswire.tile
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
@@ -16,6 +17,7 @@ class FpsTileService : TileService() {
         syncTile()
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val tile = qsTile ?: return
