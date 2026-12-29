@@ -15,6 +15,8 @@ class GameDetectAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val packageName = event.packageName?.toString() ?: return
+        // Track foreground apps through Android's public accessibility event API.
+        LiveStats.observedForegroundPackage.value = packageName
         val config = OverlayConfig.load(this)
         val canDrawOverlay = Settings.canDrawOverlays(this)
         val homePackage = packageManager.resolveActivity(

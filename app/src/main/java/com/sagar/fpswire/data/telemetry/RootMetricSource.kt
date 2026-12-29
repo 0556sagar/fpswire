@@ -118,7 +118,7 @@ class RootMetricSource(
         suspend fun firstReadablePath(candidates: List<String>): String? {
             val patterns = candidates.joinToString(" ")
             val output = RootShellManager.exec(
-                "for f in $patterns; do [ -r \"\$f\" ] || continue; printf '%s\\n' \"\$f\"; break; done"
+                "for f in $patterns; do [ -r \"\$f\" ] || continue; value=\$(cat \"\$f\" 2>/dev/null); [ -n \"\$value\" ] || continue; printf '%s\\n' \"\$f\"; break; done"
             )
             return output.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         }
