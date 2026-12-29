@@ -15,7 +15,8 @@ android {
         // CI passes a monotonically increasing semantic version code for every release.
         versionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull()
             ?.takeIf { it > 0 } ?: 1
-        versionName = providers.gradleProperty("VERSION_NAME").orNull
+        val requestedVersionName = providers.gradleProperty("VERSION_NAME").orNull?.removePrefix("v")
+        versionName = requestedVersionName
             ?.takeIf { it.matches(Regex("\\d+\\.\\d+\\.\\d+")) } ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
