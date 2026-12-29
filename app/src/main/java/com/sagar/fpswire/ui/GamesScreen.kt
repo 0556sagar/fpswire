@@ -80,10 +80,32 @@ fun GamesScreen(modifier: Modifier = Modifier) {
                                 Switch(profile.autoRecord, { change(profile.copy(autoRecord = it)) })
                             }
                             Button(onClick = {
-                                if (Settings.canDrawOverlays(context)) {
-                                    context.startForegroundService(Intent(context, FpsOverlayService::class.java))
+                                if (!Settings.canDrawOverlays(context)) {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            android.net.Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                    return@Button
                                 }
-                                context.packageManager.getLaunchIntentForPackage(pkg)?.let { context.startActivity(it) }
+                                runCatching {
+                                    context.startForegroundService(Intent(context, FpsOverlayService::class.java))
+                                }.onFailure { error ->
+                                    com.sagar.fpswire.overlay.LiveStats.startupError.value =
+                                        error.message ?: error.javaClass.simpleName
+                                }
+                                val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+                                if (launchIntent != null) {
+                                    runCatching { context.startActivity(launchIntent) }
+                                        .onFailure { error ->
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Could not launch $label: ${error.message ?: "unknown error"}",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                }
                             }) { Text("Launch") }
                         }
                     }

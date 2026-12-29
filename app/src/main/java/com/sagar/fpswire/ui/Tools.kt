@@ -50,8 +50,18 @@ private suspend fun logs(): String = withContext(Dispatchers.IO) {
 
 private suspend fun latestRelease(): String = withContext(Dispatchers.IO) {
     runCatching {
-        JSONObject(URL("https://api.github.com/repos/0556sagar/fpswire/releases/latest").readText())
-            .getString("tag_name")
+        val connection = URL("https://api.github.com/repos/0556sagar/fpswire/releases/latest")
+            .openConnection() as java.net.HttpURLConnection
+        try {
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 5_000
+            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            connection.inputStream.bufferedReader().use { reader ->
+                JSONObject(reader.readText()).optString("tag_name").ifBlank { "unknown" }
+            }
+        } finally {
+            connection.disconnect()
+        }
     }.getOrDefault("unknown (check failed)")
 }
 

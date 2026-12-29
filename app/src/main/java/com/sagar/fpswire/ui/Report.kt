@@ -13,6 +13,10 @@ import java.io.File
 import java.util.Locale
 
 object Report {
+    private fun safeFileId(id: String): String =
+        id.take(64).map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }
+            .joinToString("").ifBlank { "session" }
+
     private fun lines(s: SessionRecord): List<String> {
         fun n(v: Double?) = v?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A"
         return listOf(
@@ -40,7 +44,7 @@ object Report {
 
     fun card(context: Context, s: SessionRecord) {
         val bitmap = Bitmap.createBitmap(640, 600, Bitmap.Config.ARGB_8888)
-        val file = File(context.cacheDir, "fpswire-card-${s.id}.png")
+        val file = File(context.cacheDir, "fpswire-card-${safeFileId(s.id)}.png")
         try {
             draw(Canvas(bitmap), s)
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -56,7 +60,7 @@ object Report {
             val page = doc.startPage(PdfDocument.PageInfo.Builder(640, 600, 1).create())
             draw(page.canvas, s)
             doc.finishPage(page)
-            val file = File(context.cacheDir, "fpswire-report-${s.id}.pdf")
+            val file = File(context.cacheDir, "fpswire-report-${safeFileId(s.id)}.pdf")
             file.outputStream().use { doc.writeTo(it) }
             send(context, file, "application/pdf")
         } finally {
