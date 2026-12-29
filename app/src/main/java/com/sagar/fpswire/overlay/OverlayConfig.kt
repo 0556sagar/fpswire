@@ -19,8 +19,9 @@ data class OverlayConfig(
     val showOnlyInGames: Boolean = false
 ) {
     fun save(c: Context) {
+        val safeMetrics = metrics.takeIf { it.isNotEmpty() } ?: defaultMetrics()
         prefs(c).edit().putString("style", style.name)
-            .putString("order", metrics.joinToString(",") { it.name })
+            .putString("order", safeMetrics.joinToString(",") { it.name })
             .putFloat("size", textSize.coerceIn(10f, 16f))
             .putFloat("opacity", opacity.coerceIn(0.12f, 0.65f))
             .putFloat("scale", sizeScale.coerceIn(0.75f, 1.25f))
@@ -33,6 +34,16 @@ data class OverlayConfig(
     }
 
     companion object {
+        private fun defaultMetrics(): Set<Metric> =
+            linkedSetOf(Metric.FPS, Metric.CPU_TEMP, Metric.GPU_TEMP)
+
+        fun normalizeMetrics(savedOrder: String?): Set<Metric> {
+            val parsed = savedOrder?.split(",")
+                ?.mapNotNull { name -> Metric.values().firstOrNull { it.name == name } }
+                ?.toCollection(linkedSetOf())
+            return parsed?.takeIf { it.isNotEmpty() } ?: defaultMetrics()
+        }
+
         fun prefs(c: Context) = c.getSharedPreferences("overlay_config", Context.MODE_PRIVATE)
 
         fun load(c: Context): OverlayConfig {
@@ -50,9 +61,7 @@ data class OverlayConfig(
             return OverlayConfig(
                 // Preserve all saved legacy and current overlay styles.
                 style = OverlayStyle.values().firstOrNull { it.name == savedStyle } ?: d.style,
-                metrics = p.getString("order", null)?.split(",")
-                    ?.mapNotNull { n -> Metric.values().firstOrNull { it.name == n } }
-                    ?.toCollection(linkedSetOf()) ?: d.metrics,
+                metrics = normalizeMetrics(p.getString("order", null)),
                 textSize = p.getFloat("size", d.textSize).coerceIn(10f, 16f),
                 opacity = p.getFloat("opacity", d.opacity).coerceIn(0.12f, 0.65f),
                 sizeScale = p.getFloat("scale", d.sizeScale).coerceIn(0.75f, 1.25f),

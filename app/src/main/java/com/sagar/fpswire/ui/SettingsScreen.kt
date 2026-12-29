@@ -101,7 +101,12 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
         Text("The floating window shows only a few selected readings to keep the game visible.", style = MaterialTheme.typography.bodySmall)
         Metric.values().forEach { m ->
             Toggle(m.title, m in config.metrics) { on ->
-                update(config.copy(metrics = if (on) config.metrics + m else config.metrics - m))
+                val nextMetrics = when {
+                    on -> config.metrics + m
+                    config.metrics.size > 1 -> config.metrics - m
+                    else -> config.metrics
+                }
+                update(config.copy(metrics = nextMetrics))
             }
         }
         Text("Order")
