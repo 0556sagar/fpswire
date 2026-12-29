@@ -12,7 +12,7 @@ data class OverlayConfig(
     val sizeScale: Float = 1.0f,
     val locked: Boolean = false,
     val startOnBoot: Boolean = false,
-    val autoStart: Boolean = false,
+    val autoStart: Boolean = true,
     // Pass-through mode lets game touches reach controls beneath the overlay.
     // It temporarily disables dragging until turned off again.
     val touchThrough: Boolean = false,
@@ -56,6 +56,14 @@ data class OverlayConfig(
                     .putBoolean("overlay_visibility_migrated_v1", true)
                     .apply()
             }
+            // Enable game-launch automation by default for existing installs as well as new ones.
+            // Users can still switch it off; the migration runs only once.
+            if (!p.getBoolean("auto_start_migrated_v1", false)) {
+                p.edit()
+                    .putBoolean("auto", true)
+                    .putBoolean("auto_start_migrated_v1", true)
+                    .apply()
+            }
             val d = OverlayConfig()
             val savedStyle = p.getString("style", null)
             return OverlayConfig(
@@ -67,7 +75,7 @@ data class OverlayConfig(
                 sizeScale = p.getFloat("scale", d.sizeScale).coerceIn(0.75f, 1.25f),
                 locked = p.getBoolean("locked", false),
                 startOnBoot = p.getBoolean("boot", false),
-                autoStart = p.getBoolean("auto", false),
+                autoStart = p.getBoolean("auto", d.autoStart),
                 touchThrough = p.getBoolean("touch_through", false),
                 showOnlyInGames = p.getBoolean("show_only_games", false)
             )
