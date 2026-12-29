@@ -21,11 +21,13 @@ object RootShellManager {
         runCatching { Shell.getShell().isRoot }.getOrDefault(false)
     }
 
-    suspend fun exec(cmd: String): List<String> = withContext(Dispatchers.IO) {
+    suspend fun exec(cmd: String, reportExitFailure: Boolean = false): List<String> = withContext(Dispatchers.IO) {
         if (isRootAvailable()) {
             return@withContext try {
                 val result = Shell.cmd(cmd).exec()
-                lastError = if (result.code == 0) null else "Root command exited with code ${result.code}"
+                if (reportExitFailure) {
+                    lastError = if (result.code == 0) null else "Root telemetry command exited with code ${result.code}"
+                }
                 result.out
             } catch (error: Exception) {
                 lastError = error.message ?: error.javaClass.simpleName
@@ -35,7 +37,7 @@ object RootShellManager {
 
         if (!isShizukuReady()) return@withContext emptyList()
         try {
-            shizukuExec(cmd)
+            shizukuExec(cmd, reportExitFailure)
         } catch (error: Exception) {
             lastError = error.message ?: error.javaClass.simpleName
             emptyList()
@@ -51,7 +53,7 @@ object RootShellManager {
      * deadlock when the child fills its stdout pipe. A hard timeout prevents a stuck
      * Shizuku command from freezing the telemetry polling coroutine indefinitely.
      */
-    private fun shizukuExec(cmd: String): List<String> {
+    private fun shizukuExec(cmd: String, reportExitFailure: Boolean): List<String> {
         if (!isShizukuReady()) return emptyList()
         val process = Shizuku.newProcess(arrayOf("sh", "-c", "$cmd 2>/dev/null"), null, null)
         val output = StringBuilder()
@@ -79,7 +81,9 @@ object RootShellManager {
             if (reader.isAlive) throw IOException("Shizuku output stream did not close")
             readerFailure.get()?.let { throw IOException("Could not read Shizuku output", it) }
             val exitCode = process.exitValue()
-            lastError = if (exitCode == 0) null else "Shizuku command exited with code $exitCode"
+            if (reportExitFailure) {
+                lastError = if (exitCode == 0) null else "Shizuku telemetry command exited with code $exitCode"
+            }
             synchronized(output) {
                 output.toString().lineSequence().filter { it.isNotEmpty() }.toList()
             }

@@ -164,7 +164,7 @@ class RootMetricSource(
             )
         }
 
-        val lines = RootShellManager.exec(script)
+        val lines = RootShellManager.exec(script, reportExitFailure = true)
         val clocks = mutableMapOf<Int, Long>()
         val governors = mutableMapOf<Int, String>()
         val thermals = mutableMapOf<String, Float>()
