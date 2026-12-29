@@ -309,17 +309,18 @@ class FpsOverlayService : Service() {
                         LiveStats.telemetryError.value = "SurfaceFlinger: ${error.message ?: error.javaClass.simpleName}"
                         null
                     }
-                    if (data != null && (data.frameTimestampsNs.size >= 2 || data.frameReadyTimestampsNs.size >= 2)) {
-                        val renderedFrames = data.frameReadyTimestampsNs
-                            .takeIf { it.size >= 2 } ?: data.frameTimestampsNs
+                    if (data != null && data.frameTimestampsNs.size >= 2) {
+                        // The second --latency column is actual-present time. Use it as the
+                        // authoritative game FPS source; frame-ready time is not on-screen FPS.
+                        val renderedFrames = data.frameTimestampsNs
                         val renderStats = FrameMetricsCalculator.compute(renderedFrames)
-                        val displayStats = FrameMetricsCalculator.compute(data.frameTimestampsNs)
+                        val displayStats = renderStats
                         // Use a one-second rolling window for the live number, not the entire
                         // 128-frame SurfaceFlinger history (which can hide sudden FPS drops).
                         val newestFrameNs = renderedFrames.lastOrNull()
                         val frameAgeNs = newestFrameNs?.let { (System.nanoTime() - it).coerceAtLeast(0L) }
-                        val liveRenderFps = FrameMetricsCalculator.recentAverageFps(renderedFrames)
-                        val liveDisplayFps = FrameMetricsCalculator.recentAverageFps(data.frameTimestampsNs)
+                        val liveRenderFps = FrameMetricsCalculator.recentAverageFps(renderedFrames, LIVE_FPS_WINDOW_NS)
+                        val liveDisplayFps = liveRenderFps
                         val fps = when {
                             newestFrameNs == null -> data.estimatedFps
                             frameAgeNs != null && frameAgeNs > FRAME_STALE_AFTER_NS -> 0.0
@@ -346,6 +347,17 @@ class FpsOverlayService : Service() {
                             LiveStats.history.value = (LiveStats.history.value + it.toFloat()).takeLast(60)
                         }
                         updateOverlay(LiveStats.lastGame.value ?: current)
+                    } else if (pkg != null && LiveStats.lastGame.value?.foregroundPackage == pkg) {
+                        // Do not leave the last non-zero FPS frozen when a game pauses,
+                        // stalls, or stops presenting buffers. Preserve transient read errors
+                        // until the last known frame timestamp actually becomes stale.
+                        val latestFrameNs = LiveStats.lastGame.value?.frameTimestampsNs?.lastOrNull()
+                        val frameAgeNs = latestFrameNs?.let { (System.nanoTime() - it).coerceAtLeast(0L) }
+                        if (latestFrameNs == null || (frameAgeNs != null && frameAgeNs > FRAME_STALE_AFTER_NS)) {
+                            val latest = LiveStats.lastGame.value ?: current
+                            LiveStats.lastGame.value = latest.copy(fps = 0.0, displayFps = 0.0)
+                            updateOverlay(LiveStats.lastGame.value ?: latest)
+                        }
                     }
                 }
                 delay(FRAME_POLL_INTERVAL_MS)
@@ -512,7 +524,10 @@ class FpsOverlayService : Service() {
         private const val CHANNEL_ID = "fpswire_overlay_channel"
         private const val NOTIF_ID = 1001
         private const val HARDWARE_POLL_INTERVAL_MS = 500L
-        private const val FRAME_POLL_INTERVAL_MS = 100L
-        private const val FRAME_STALE_AFTER_NS = 750_000_000L
+        // Target 20 Hz sampling. SurfaceFlinger exposes a rolling 128-frame history,
+        // so each poll can safely consume all frames since the previous sample.
+        private const val FRAME_POLL_INTERVAL_MS = 50L
+        private const val LIVE_FPS_WINDOW_NS = 500_000_000L
+        private const val FRAME_STALE_AFTER_NS = 500_000_000L
     }
 }
