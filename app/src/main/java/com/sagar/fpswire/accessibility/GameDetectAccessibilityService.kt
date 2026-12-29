@@ -43,6 +43,7 @@ class GameDetectAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        LiveStats.observedForegroundPackage.value = null
         if (autoStarted) {
             stopService(Intent(this, FpsOverlayService::class.java))
             autoStarted = false
@@ -50,6 +51,7 @@ class GameDetectAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        LiveStats.observedForegroundPackage.value = null
         if (autoStarted) {
             stopService(Intent(this, FpsOverlayService::class.java))
             autoStarted = false

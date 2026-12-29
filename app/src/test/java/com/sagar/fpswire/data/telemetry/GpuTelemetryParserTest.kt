@@ -22,10 +22,26 @@ class GpuTelemetryParserTest {
     }
 
     @Test
+    fun parsesGenericDevfreqClockInHz() {
+        assertEquals(900L, GpuTelemetryParser.clockMhz(
+            "/sys/class/devfreq/13000000.gpu/cur_freq",
+            "900000000"
+        ))
+    }
+
+    @Test
     fun parsesTextualGpuUtilization() {
         assertEquals(68, GpuTelemetryParser.loadPercent(
             "/sys/kernel/ged/hal/gpu_utilization",
             "GPU utilization = 68%"
+        ))
+    }
+
+    @Test
+    fun parsesMaliUtilizationAsPercentage() {
+        assertEquals(74, GpuTelemetryParser.loadPercent(
+            "/sys/class/misc/mali0/device/utilization",
+            "74"
         ))
     }
 

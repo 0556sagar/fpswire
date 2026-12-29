@@ -18,8 +18,8 @@ object GpuTelemetryParser {
         val raw = content?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val normalizedPath = path.lowercase(Locale.US)
 
-        // KGSL gpuclk is an integer in Hz, not kHz.
-        if (normalizedPath.endsWith("/gpuclk")) {
+        // KGSL gpuclk and devfreq cur_freq are integer values in Hz.
+        if (normalizedPath.endsWith("/gpuclk") || normalizedPath.endsWith("/cur_freq")) {
             val hz = raw.toLongOrNull() ?: return null
             return (hz / 1_000_000L).takeIf { it in 1L..10_000L }
         }

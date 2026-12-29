@@ -41,7 +41,8 @@ class AndroidFallback(private val context: Context) : Choreographer.FrameCallbac
         return s.copy(
             fps = fps, uiFpsOnly = true,
             batteryTempC = temp?.div(10f), batteryLevelPct = level,
-            ramUsedMb = (mem.totalMem - mem.availMem) / 1048576, ramTotalMb = mem.totalMem / 1048576
+            ramUsedMb = (mem.totalMem - mem.availMem) / 1048576, ramTotalMb = mem.totalMem / 1048576,
+            foregroundPackage = s.foregroundPackage ?: com.sagar.fpswire.overlay.LiveStats.observedForegroundPackage.value
         )
     }
 }

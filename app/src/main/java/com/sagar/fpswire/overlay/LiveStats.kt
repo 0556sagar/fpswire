@@ -13,4 +13,6 @@ object LiveStats {
     val telemetryError = MutableStateFlow<String?>(null)
     /** Latest device-wide reading; this updates even when no game package is identified. */
     val deviceTelemetry = MutableStateFlow<TelemetrySnapshot?>(null)
+    /** Foreground package observed by the user-enabled accessibility service. */
+    val observedForegroundPackage = MutableStateFlow<String?>(null)
 }

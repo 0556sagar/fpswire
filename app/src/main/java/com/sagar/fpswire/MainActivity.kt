@@ -253,15 +253,45 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
 
         if (rootGranted == false) {
             var shizuku by remember { mutableStateOf(RootShellManager.isShizukuReady()) }
-            Text(if (shizuku) "Shizuku ready" else "Start Shizuku, then allow access")
+            Text(if (shizuku) "Shizuku ready" else "Android fallback is active. Enable accessibility for game detection; allow Shizuku or Root for detailed telemetry.")
             if (!shizuku) Button(onClick = {
                 runCatching { Shizuku.requestPermission(1) }
                 shizuku = RootShellManager.isShizukuReady()
             }) { Text("Allow Shizuku") }
+            androidx.compose.material3.OutlinedButton(
+                onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Enable FPSWire game detection") }
         }
 
         Text("Hardware telemetry", style = MaterialTheme.typography.titleMedium)
         val thermalZones = hardware?.thermalZonesC.orEmpty()
+        if (hardware?.cpuClocksKhz?.isNotEmpty() == true) {
+            Text("CPU core clocks", style = MaterialTheme.typography.titleMedium)
+            hardware.cpuClocksKhz.toSortedMap().entries.chunked(4).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    group.forEach { (core, khz) ->
+                        Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text("CPU$core", style = MaterialTheme.typography.labelSmall)
+                                Text("${khz / 1000} MHz", style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
+                                hardware.cpuGovernors[core]?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
+                    }
+                    repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        if (thermalZones.isNotEmpty()) {
+            Text("All thermal sensors", style = MaterialTheme.typography.titleMedium)
+            thermalZones.toSortedMap().forEach { (sensor, temperature) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(sensor, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Text("%.1f°C".format(temperature), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
         val telemetryCards = listOf(
             "CPU TEMP" to (Thermals.cpu(thermalZones)?.let { "%.1f°C".format(it) } ?: "N/A"),
             "GPU TEMP" to (Thermals.gpu(thermalZones)?.let { "%.1f°C".format(it) } ?: "N/A"),

@@ -98,7 +98,11 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
         Text("Position")
         Text("Drag the floating window while Touch-through is off. Its position is saved automatically.", style = MaterialTheme.typography.bodySmall)
         Text("Metrics", style = MaterialTheme.typography.titleMedium)
-        Text("The floating window shows only a few selected readings to keep the game visible.", style = MaterialTheme.typography.bodySmall)
+        Text("Select the readings you want. Detailed RTSS layout can show all selected metrics at once.", style = MaterialTheme.typography.bodySmall)
+        Text("High-detail sampling: hardware every 500 ms and game frame data every 100 ms. Full game FPS and vendor hardware sensors require Root or Shizuku; accessibility helps detect the foreground game in normal-app mode.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        TextButton(onClick = {
+            runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }) { Text("Enable FPSWire game detection") }
         Metric.values().forEach { m ->
             Toggle(m.title, m in config.metrics) { on ->
                 val nextMetrics = when {

@@ -89,18 +89,42 @@ class RootMetricSource(
         }
 
         val candidatesGpuFreq = listOf(
+            // MediaTek.
             "/proc/gpufreqv2/gpufreq_status",
             "/proc/gpufreq/gpufreq_status",
-            // OPP dump is a table of supported frequencies, not the active clock.
-            "/sys/class/kgsl/kgsl-3d0/gpuclk"
+            // Qualcomm KGSL.
+            "/sys/class/kgsl/kgsl-3d0/gpuclk",
+            "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq",
+            // Generic devfreq nodes used by Mali/Exynos and other vendors.
+            "/sys/class/devfreq/*gpu*/cur_freq",
+            "/sys/class/devfreq/*mali*/cur_freq",
+            "/sys/devices/platform/*gpu*/devfreq/*/cur_freq",
+            "/sys/devices/platform/*mali*/devfreq/*/cur_freq"
         )
         val candidatesGpuLoad = listOf(
+            // MediaTek GED and Qualcomm KGSL.
             "/sys/kernel/ged/hal/gpu_utilization",
-            "/sys/class/kgsl/kgsl-3d0/gpubusy"
+            "/sys/class/kgsl/kgsl-3d0/gpubusy",
+            "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_busy_percentage",
+            // Mali/devfreq and other vendor driver interfaces.
+            "/sys/class/misc/mali0/device/utilization",
+            "/sys/class/misc/mali0/device/gpu_busy",
+            "/sys/class/devfreq/*gpu*/load",
+            "/sys/class/devfreq/*mali*/load",
+            "/sys/devices/platform/*gpu*/utilization",
+            "/sys/devices/platform/*mali*/utilization"
         )
 
-        val gpuFreq = candidatesGpuFreq.firstOrNull { RootShellManager.readFile(it) != null }
-        val gpuLoad = candidatesGpuLoad.firstOrNull { RootShellManager.readFile(it) != null }
+        suspend fun firstReadablePath(candidates: List<String>): String? {
+            val patterns = candidates.joinToString(" ")
+            val output = RootShellManager.exec(
+                "for f in $patterns; do [ -r \"\$f\" ] || continue; printf '%s\\n' \"\$f\"; break; done"
+            )
+            return output.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        val gpuFreq = firstReadablePath(candidatesGpuFreq)
+        val gpuLoad = firstReadablePath(candidatesGpuLoad)
 
         val thermalOut = RootShellManager.exec(
             "for z in /sys/class/thermal/thermal_zone*; do echo \"\$z:\$(cat \$z/type 2>/dev/null)\"; done"

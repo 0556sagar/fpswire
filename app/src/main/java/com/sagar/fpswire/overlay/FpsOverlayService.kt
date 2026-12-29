@@ -199,12 +199,19 @@ class FpsOverlayService : Service() {
             else -> "ANDROID FALLBACK"
         }
         val raw = metricSource.readSnapshot()
-        val snap = if (privileged) raw else {
+        val foregroundPackage = raw.foregroundPackage ?: LiveStats.observedForegroundPackage.value
+        val identified = if (raw.foregroundPackage == foregroundPackage) raw
+            else raw.copy(foregroundPackage = foregroundPackage)
+        val snap = if (privileged) identified else {
             val fallbackMonitor = fallback ?: AndroidFallback(this@FpsOverlayService).also { fallback = it }
-            fallbackMonitor.fill(raw)
+            fallbackMonitor.fill(identified)
         }
         LiveStats.deviceTelemetry.value = snap
-        LiveStats.telemetryError.value = RootShellManager.lastError?.takeIf { privileged }
+        LiveStats.telemetryError.value = if (privileged) {
+            RootShellManager.lastError
+        } else {
+            "Android fallback: UI FPS, RAM and battery readings only. Allow Root or Shizuku for game FPS and full hardware telemetry."
+        }
 
         val hottestThermal = listOf(
             Thermals.cpu(snap.thermalZonesC),
@@ -279,9 +286,9 @@ class FpsOverlayService : Service() {
     }
 
     /**
-     * SurfaceFlinger retains a rolling buffer of only 128 presented frames.
-     * At 185 FPS that is about 0.69 seconds, so read just this light frame
-     * source every 450 ms; full CPU/GPU/thermal probes run every 2 seconds.
+     * SurfaceFlinger retains only 128 frames. Sample it frequently so high-refresh
+     * games do not overwrite the rolling buffer between reads. Hardware sensors
+     * are sampled separately at 2 Hz.
      */
     private fun startFramePolling() {
         serviceScope.launch {
@@ -484,7 +491,7 @@ class FpsOverlayService : Service() {
     companion object {
         private const val CHANNEL_ID = "fpswire_overlay_channel"
         private const val NOTIF_ID = 1001
-        private const val HARDWARE_POLL_INTERVAL_MS = 2_000L
-        private const val FRAME_POLL_INTERVAL_MS = 450L
+        private const val HARDWARE_POLL_INTERVAL_MS = 500L
+        private const val FRAME_POLL_INTERVAL_MS = 100L
     }
 }
