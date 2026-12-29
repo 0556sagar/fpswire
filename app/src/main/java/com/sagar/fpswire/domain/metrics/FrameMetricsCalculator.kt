@@ -116,6 +116,20 @@ class FrameRateAccumulator(
 }
 
 object FrameMetricsCalculator {
+    /** Average FPS over the most recent window, falling back to all available samples at startup. */
+    fun recentAverageFps(frameTimestampsNs: List<Long>, windowNs: Long = 1_000_000_000L): Double? {
+        if (frameTimestampsNs.size < 2 || windowNs <= 0L) return null
+        val latest = frameTimestampsNs.last()
+        val cutoff = latest - windowNs
+        var firstIndex = frameTimestampsNs.indexOfFirst { it >= cutoff }
+        if (firstIndex < 0) firstIndex = 0
+        if (frameTimestampsNs.size - firstIndex < 2) firstIndex = 0
+        val first = frameTimestampsNs[firstIndex]
+        val span = latest - first
+        if (span <= 0L) return null
+        return (frameTimestampsNs.size - firstIndex - 1) * 1_000_000_000.0 / span.toDouble()
+    }
+
     /**
      * Exact rolling-window statistics for the small SurfaceFlinger frame buffer.
      * Uses a primitive LongArray and an in-place sort; it does not allocate the
