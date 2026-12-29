@@ -37,6 +37,14 @@ data class OverlayConfig(
 
         fun load(c: Context): OverlayConfig {
             val p = prefs(c)
+            // One-time migration: the old default hid the overlay outside recognized games,
+            // which made a successful manual Start look like a failed service on many devices.
+            if (!p.getBoolean("overlay_visibility_migrated_v1", false)) {
+                p.edit()
+                    .putBoolean("show_only_games", false)
+                    .putBoolean("overlay_visibility_migrated_v1", true)
+                    .apply()
+            }
             val d = OverlayConfig()
             val savedStyle = p.getString("style", null)
             return OverlayConfig(
