@@ -199,7 +199,12 @@ class FpsOverlayService : Service() {
             else -> "ANDROID FALLBACK"
         }
         val raw = metricSource.readSnapshot()
-        val foregroundPackage = raw.foregroundPackage ?: LiveStats.observedForegroundPackage.value
+        // Accessibility window events are the live foreground signal. Vendor dumpsys output can
+        // lag behind a game launch or report a stale focused activity, so use it only as fallback.
+        val foregroundPackage = com.sagar.fpswire.data.telemetry.ForegroundAppParser.resolveForeground(
+            raw.foregroundPackage,
+            LiveStats.observedForegroundPackage.value
+        )
         val identified = if (raw.foregroundPackage == foregroundPackage) raw
             else raw.copy(foregroundPackage = foregroundPackage)
         val snap = if (privileged) identified else {
@@ -309,12 +314,27 @@ class FpsOverlayService : Service() {
                             .takeIf { it.size >= 2 } ?: data.frameTimestampsNs
                         val renderStats = FrameMetricsCalculator.compute(renderedFrames)
                         val displayStats = FrameMetricsCalculator.compute(data.frameTimestampsNs)
-                        val fps = renderStats?.avgFps ?: data.estimatedFps
+                        // Use a one-second rolling window for the live number, not the entire
+                        // 128-frame SurfaceFlinger history (which can hide sudden FPS drops).
+                        val newestFrameNs = renderedFrames.lastOrNull()
+                        val frameAgeNs = newestFrameNs?.let { (System.nanoTime() - it).coerceAtLeast(0L) }
+                        val liveRenderFps = FrameMetricsCalculator.recentAverageFps(renderedFrames)
+                        val liveDisplayFps = FrameMetricsCalculator.recentAverageFps(data.frameTimestampsNs)
+                        val fps = when {
+                            newestFrameNs == null -> data.estimatedFps
+                            frameAgeNs != null && frameAgeNs > FRAME_STALE_AFTER_NS -> 0.0
+                            else -> liveRenderFps ?: renderStats?.avgFps ?: data.estimatedFps
+                        }
+                        val displayFps = when {
+                            data.frameTimestampsNs.isEmpty() -> null
+                            frameAgeNs != null && frameAgeNs > FRAME_STALE_AFTER_NS -> 0.0
+                            else -> liveDisplayFps ?: displayStats?.avgFps
+                        }
                         if (LiveStats.lastGame.value?.foregroundPackage == pkg) {
                             val latest = LiveStats.lastGame.value ?: current
                             LiveStats.lastGame.value = latest.copy(
                                 fps = fps,
-                                displayFps = displayStats?.avgFps,
+                                displayFps = displayFps,
                                 onePercentLowFps = renderStats?.onePercentLowFps,
                                 zeroPointOnePercentLowFps = renderStats?.zeroPointOnePercentLowFps,
                                 stutterCount = renderStats?.stutterCount ?: latest.stutterCount,
@@ -493,5 +513,6 @@ class FpsOverlayService : Service() {
         private const val NOTIF_ID = 1001
         private const val HARDWARE_POLL_INTERVAL_MS = 500L
         private const val FRAME_POLL_INTERVAL_MS = 100L
+        private const val FRAME_STALE_AFTER_NS = 750_000_000L
     }
 }
