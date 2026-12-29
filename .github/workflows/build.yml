@@ -79,6 +79,12 @@ jobs:
           APP_VERSION_NAME: ${{ steps.version.outputs.tag || '1.0.0' }}
         run: gradle --no-daemon -PVERSION_CODE="$APP_VERSION_CODE" -PVERSION_NAME="$APP_VERSION_NAME" assembleDebug --stacktrace
 
+      - name: Build Minified Release Variant
+        env:
+          APP_VERSION_CODE: ${{ steps.version.outputs.code || '1' }}
+          APP_VERSION_NAME: ${{ steps.version.outputs.tag || '1.0.0' }}
+        run: gradle --no-daemon -PVERSION_CODE="$APP_VERSION_CODE" -PVERSION_NAME="$APP_VERSION_NAME" assembleRelease --stacktrace
+
       - name: Rename APK for release
         if: success() && github.event_name != 'pull_request'
         env:
