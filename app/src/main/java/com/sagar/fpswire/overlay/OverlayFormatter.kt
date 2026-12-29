@@ -6,6 +6,7 @@ import kotlin.math.abs
 
 enum class OverlayStyle(val title: String, val description: String) {
     PILL("Minimal pill", "Small balanced capsule"),
+    CLASSIC("Classic pill", "Original multi-row overlay"),
     SLIM("Slim bar", "One-line low-height strip"),
     STACK("Micro stack", "Two compact rows"),
     GLASS("Glass capsule", "Light translucent panel"),

@@ -137,6 +137,10 @@ class RootMetricSource(
                 "printf 'FOREGROUND|%s\\n' " +
                     "\"\$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity')\"\\n"
             )
+            append(
+                "printf 'FOREGROUND_WINDOW|%s\\n' " +
+                    "\"\$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp')\"\\n"
+            )
         }
 
         val lines = RootShellManager.exec(script)
@@ -179,9 +183,11 @@ class RootMetricSource(
                     val number = value.substringAfter(":").trim().substringBefore(" ").toLongOrNull()
                     if (number != null) mem[key] = number
                 }
-                "FOREGROUND" -> {
-                    foreground = parts.getOrNull(1)?.let {
-                        Regex(" ([A-Za-z0-9_.]+)/").find(it)?.groupValues?.get(1)
+                "FOREGROUND", "FOREGROUND_WINDOW" -> {
+                    if (foreground == null) {
+                        foreground = parts.getOrNull(1)?.let {
+                            Regex(" ([A-Za-z0-9_.]+)/").find(it)?.groupValues?.get(1)
+                        }
                     }
                 }
             }

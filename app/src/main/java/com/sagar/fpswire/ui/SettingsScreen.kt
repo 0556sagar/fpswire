@@ -59,10 +59,14 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
         AndroidView(
             modifier = Modifier.fillMaxWidth(),
             factory = { TextView(it).apply { typeface = android.graphics.Typeface.MONOSPACE; setPadding(24, 12, 24, 12) } },
-            update = { OverlayRenderer.render(it, config, OverlayFormatter.cells(sample, config.metrics)) }
+            update = { OverlayRenderer.render(
+                it,
+                config,
+                OverlayFormatter.cells(sample, if (config.style == OverlayStyle.RTSS) Metric.values().toSet() else config.metrics)
+            ) }
         )
         Text("Overlay Style", style = MaterialTheme.typography.titleMedium)
-        OverlayStyle.values().filter { it != OverlayStyle.RTSS }.toList().chunked(2).forEach { styleRow ->
+        OverlayStyle.values().toList().chunked(2).forEach { styleRow ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 styleRow.forEach { s ->
                     FilterChip(

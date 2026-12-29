@@ -101,13 +101,23 @@ class FpsOverlayService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = OverlayConfig.prefs(this@FpsOverlayService).getInt("x", dp(14))
+                .coerceIn(0, (resources.displayMetrics.widthPixels - dp(80)).coerceAtLeast(0))
             y = OverlayConfig.prefs(this@FpsOverlayService).getInt("y", dp(72))
+                .coerceIn(0, (resources.displayMetrics.heightPixels - dp(44)).coerceAtLeast(0))
         }
 
         overlayParams = params
         applyTouchMode(OverlayConfig.load(this).touchThrough, params)
         enableDrag(params)
-        windowManager.addView(overlayView, params)
+        try {
+            windowManager.addView(overlayView, params)
+        } catch (error: RuntimeException) {
+            LiveStats.running.value = false
+            LiveStats.startupError.value = error.message ?: error.javaClass.simpleName
+            stopSelf()
+            return
+        }
+        LiveStats.startupError.value = null
         LiveStats.running.value = true
         startPolling()
         startFramePolling()
@@ -164,8 +174,15 @@ class FpsOverlayService : Service() {
     private fun startPolling() {
         serviceScope.launch {
             while (isActive) {
-                val privileged = RootShellManager.isRootAvailable() || RootShellManager.isShizukuReady()
+                val rootReady = RootShellManager.isRootAvailable()
+                val shizukuReady = !rootReady && RootShellManager.isShizukuReady()
+                val privileged = rootReady || shizukuReady
                 hasPrivilegedAccess = privileged
+                LiveStats.backend.value = when {
+                    rootReady -> "ROOT"
+                    shizukuReady -> "SHIZUKU"
+                    else -> "ANDROID FALLBACK"
+                }
                 val raw = metricSource.readSnapshot()
                 val snap = if (privileged) raw else {
                     val fallbackMonitor = fallback ?: AndroidFallback(this@FpsOverlayService).also { fallback = it }
@@ -222,7 +239,8 @@ class FpsOverlayService : Service() {
             (profilesByPackage.containsKey(visiblePackage) || isGameApplication(visiblePackage))
         activeGamePackage = visiblePackage.takeIf { recognizedGame }
         positionLocked = base.locked
-        overlayView.visibility = if (base.showOnlyInGames && !recognizedGame) View.GONE else View.VISIBLE
+        val anotherAppIsForeground = !visiblePackage.isNullOrBlank() && visiblePackage != packageName
+        overlayView.visibility = if (base.showOnlyInGames && anotherAppIsForeground && !recognizedGame) View.GONE else View.VISIBLE
 
         overlayParams?.let { params ->
             if (currentTouchThrough != base.touchThrough) {
@@ -235,7 +253,8 @@ class FpsOverlayService : Service() {
         val style = profilesByPackage[visiblePackage]?.overlayPreset
         val config = OverlayStyle.values().firstOrNull { it.name == style }
             ?.let { base.copy(style = it) } ?: base
-        OverlayRenderer.render(overlayView, config, OverlayFormatter.cells(snap, config.metrics))
+        val selectedMetrics = if (config.style == OverlayStyle.RTSS) Metric.values().toSet() else config.metrics
+        OverlayRenderer.render(overlayView, config, OverlayFormatter.cells(snap, selectedMetrics))
     }
 
     /**
@@ -421,6 +440,7 @@ class FpsOverlayService : Service() {
         serviceScope.cancel()
         fallback?.stop()
         LiveStats.running.value = false
+        LiveStats.backend.value = "Stopped"
         saveSession()
         if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
             windowManager.removeView(overlayView)

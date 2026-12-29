@@ -16,7 +16,7 @@ data class OverlayConfig(
     // Pass-through mode lets game touches reach controls beneath the overlay.
     // It temporarily disables dragging until turned off again.
     val touchThrough: Boolean = false,
-    val showOnlyInGames: Boolean = true
+    val showOnlyInGames: Boolean = false
 ) {
     fun save(c: Context) {
         prefs(c).edit().putString("style", style.name)
@@ -40,12 +40,8 @@ data class OverlayConfig(
             val d = OverlayConfig()
             val savedStyle = p.getString("style", null)
             return OverlayConfig(
-                // Keep old PILL/RTSS settings readable while mapping the old RTSS layout
-                // to the new compact stack rather than restoring a large overlay by surprise.
-                style = when (savedStyle) {
-                    "RTSS" -> OverlayStyle.STACK
-                    else -> OverlayStyle.values().firstOrNull { it.name == savedStyle && it != OverlayStyle.RTSS } ?: d.style
-                },
+                // Preserve all saved legacy and current overlay styles.
+                style = OverlayStyle.values().firstOrNull { it.name == savedStyle } ?: d.style,
                 metrics = p.getString("order", null)?.split(",")
                     ?.mapNotNull { n -> Metric.values().firstOrNull { it.name == n } }
                     ?.toCollection(linkedSetOf()) ?: d.metrics,
@@ -56,7 +52,7 @@ data class OverlayConfig(
                 startOnBoot = p.getBoolean("boot", false),
                 autoStart = p.getBoolean("auto", false),
                 touchThrough = p.getBoolean("touch_through", false),
-                showOnlyInGames = p.getBoolean("show_only_games", true)
+                showOnlyInGames = p.getBoolean("show_only_games", false)
             )
         }
     }

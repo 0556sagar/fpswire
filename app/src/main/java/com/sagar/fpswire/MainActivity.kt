@@ -133,6 +133,8 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
     val context = LocalContext.current
     var rootGranted by remember { mutableStateOf<Boolean?>(null) }
     val overlayRunning by LiveStats.running.collectAsState()
+    val overlayBackend by LiveStats.backend.collectAsState()
+    val overlayError by LiveStats.startupError.collectAsState()
     val last by LiveStats.lastGame.collectAsState()
     val fps = last?.fps?.let { "%.0f".format(it) } ?: "--"
     val fpsTitle = if (last?.uiFpsOnly == true) "UI FPS estimate" else "Render-ready FPS"
@@ -223,6 +225,8 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
             null -> WireCyan
         }
         Text(statusText, color = statusColor)
+        Text("Overlay backend: $overlayBackend", style = MaterialTheme.typography.bodySmall)
+        overlayError?.let { Text("Overlay start failed: $it", color = WireWarn, style = MaterialTheme.typography.bodySmall) }
         last?.foregroundPackage?.let { Text("Last reading: $it", style = MaterialTheme.typography.bodySmall) }
 
         if (rootGranted == false) {

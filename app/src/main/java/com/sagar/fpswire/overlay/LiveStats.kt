@@ -8,4 +8,6 @@ object LiveStats {
     /** Last reading taken while another app was in the foreground. */
     val lastGame = MutableStateFlow<TelemetrySnapshot?>(null)
     val history = MutableStateFlow<List<Float>>(emptyList())
+    val backend = MutableStateFlow("Not started")
+    val startupError = MutableStateFlow<String?>(null)
 }
