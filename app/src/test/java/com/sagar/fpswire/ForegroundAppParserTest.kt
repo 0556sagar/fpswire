@@ -27,6 +27,22 @@ class ForegroundAppParserTest {
     }
 
     @Test
+    fun prefersAccessibilityForegroundOverStaleRootActivity() {
+        assertEquals(
+            "com.tencent.ig",
+            ForegroundAppParser.resolveForeground("com.android.launcher", "com.tencent.ig")
+        )
+    }
+
+    @Test
+    fun fallsBackToRootForegroundWhenAccessibilityIsUnavailable() {
+        assertEquals(
+            "com.tencent.ig",
+            ForegroundAppParser.resolveForeground("com.tencent.ig", null)
+        )
+    }
+
+    @Test
     fun returnsNullWhenNoComponentIsPresent() {
         assertNull(ForegroundAppParser.fromComponentLine("mCurrentFocus=null"))
     }
