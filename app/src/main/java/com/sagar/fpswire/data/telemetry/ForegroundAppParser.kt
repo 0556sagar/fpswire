@@ -6,7 +6,7 @@ package com.sagar.fpswire.data.telemetry
  */
 object ForegroundAppParser {
     private val componentPattern = Regex(
-        """(?:^|[\\s=])([A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+)/([A-Za-z0-9_.$]+)"""
+        """(?:^|[\s=])([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/([A-Za-z0-9_.$]+)"""
     )
 
     fun fromComponentLine(line: String): String? =
