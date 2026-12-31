@@ -21,6 +21,16 @@ enum class OverlayStyle(val title: String, val description: String) {
     GRID("Telemetry grid", "Two-row compact metric grid"),
     MICRO("Micro HUD", "Ultra-compact single-line strip"),
     SPLIT("Split focus", "Primary FPS with secondary metrics"),
+    RADAR("Radar sweep", "Radar-inspired live telemetry"),
+    ORBIT("Orbit", "Layered orbital telemetry"),
+    WAVE("Waveform", "Waveform console rows"),
+    MATRIX("Matrix rain", "Green terminal data columns"),
+    GLITCH("Glitch core", "Esports high-contrast panel"),
+    SIDEBAR("Side panel", "Vertical accent performance panel"),
+    DASHBOARD("Dashboard", "Dense metric tiles"),
+    SPECTRUM("Spectrum", "Color-banded telemetry"),
+    TECH("Tech grid", "Technical instrument readout"),
+    MONOLITH("Monolith", "Bold stacked performance"),
     RTSS("Legacy RTSS", "Previous detailed layout")
 }
 
@@ -55,12 +65,12 @@ object OverlayFormatter {
     private fun f(pattern: String, v: Any?) = if (v == null) "—" else String.format(Locale.US, pattern, v)
 
     fun cells(s: TelemetrySnapshot, selected: Set<Metric>): List<Cell> =
-        selected.filter { it != Metric.API || s.graphicsApi != null }.map { m ->
+        selected.map { m ->
             val z = s.thermalZonesC
             when (m) {
                 Metric.FPS -> Cell(m, if (s.uiFpsOnly) "UI" else "FPS", f("%.0f", s.fps))
                 Metric.DISPLAY_FPS -> Cell(m, "DSP", f("%.0f", s.displayFps))
-                Metric.API -> Cell(m, "API", s.graphicsApi.orEmpty())
+                Metric.API -> Cell(m, "API", s.graphicsApi ?: "—")
                 Metric.LOW -> Cell(m, "1%", f("%.0f", s.onePercentLowFps))
                 Metric.ZERO_LOW -> Cell(m, "0.1%", f("%.0f", s.zeroPointOnePercentLowFps))
                 Metric.FRAMETIME -> Cell(m, "FT", f("%.1fms", s.fps?.takeIf { it > 0 }?.let { 1000.0 / it }))

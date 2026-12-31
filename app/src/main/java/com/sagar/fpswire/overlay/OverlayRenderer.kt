@@ -6,7 +6,6 @@ import android.os.Build
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
@@ -56,9 +55,20 @@ object OverlayRenderer {
             OverlayStyle.MICRO -> Palette(0xFFFFD166.toInt(), 0xFFFFF8E6.toInt(), 0xFFB9A77A.toInt(), 0xFF171309.toInt(), 0xFFB38B34.toInt(), 8f, 6, 3, 4, 1)
             OverlayStyle.SPLIT -> Palette(0xFFC5A5FF.toInt(), 0xFFF5F0FF.toInt(), 0xFFB4A8D0.toInt(), 0xFF171326.toInt(), 0xFF8B72D8.toInt(), 16f, 12, 7, 5, 3)
             OverlayStyle.RTSS -> Palette(0xFFFF8C1A.toInt(), WHITE, 0xFF9FB5C0.toInt(), 0xFF0A0D10.toInt(), 0xFF607D8B.toInt(), 10f, 10, 7, 16, 16)
+            OverlayStyle.RADAR -> Palette(0xFF56F0D0.toInt(), 0xFFE8FFF9.toInt(), 0xFF8BBEB2.toInt(), 0xFF071A18.toInt(), 0xFF1EC7A6.toInt(), 14f, 12, 8, 16, 16)
+            OverlayStyle.ORBIT -> Palette(0xFFBDA7FF.toInt(), 0xFFF5F0FF.toInt(), 0xFFA69ABD.toInt(), 0xFF17122A.toInt(), 0xFF8066D9.toInt(), 24f, 13, 9, 16, 16)
+            OverlayStyle.WAVE -> Palette(0xFF70D6FF.toInt(), 0xFFEAF9FF.toInt(), 0xFF8CB7C8.toInt(), 0xFF091A25.toInt(), 0xFF319CC8.toInt(), 8f, 12, 8, 16, 16)
+            OverlayStyle.MATRIX -> Palette(0xFF4DFF88.toInt(), 0xFFE2FFE9.toInt(), 0xFF72B987.toInt(), 0xFF041409.toInt(), 0xFF1DA64C.toInt(), 4f, 12, 8, 16, 16)
+            OverlayStyle.GLITCH -> Palette(0xFFFF4F9A.toInt(), 0xFFFFF0F7.toInt(), 0xFFC18BA5.toInt(), 0xFF210B18.toInt(), 0xFFE52C78.toInt(), 12f, 13, 9, 16, 16)
+            OverlayStyle.SIDEBAR -> Palette(0xFFFFC46B.toInt(), 0xFFFFF8EC.toInt(), 0xFFBCA887.toInt(), 0xFF1B160D.toInt(), 0xFFB98635.toInt(), 5f, 14, 10, 16, 16)
+            OverlayStyle.DASHBOARD -> Palette(0xFF7DD3FC.toInt(), 0xFFF0F9FF.toInt(), 0xFF9DB7C8.toInt(), 0xFF0B1722.toInt(), 0xFF328FC0.toInt(), 16f, 13, 10, 16, 16)
+            OverlayStyle.SPECTRUM -> Palette(0xFFFFD166.toInt(), 0xFFFFF9E8.toInt(), 0xFFBBAF8B.toInt(), 0xFF1B170B.toInt(), 0xFFD0A23A.toInt(), 16f, 13, 9, 16, 16)
+            OverlayStyle.TECH -> Palette(0xFFB0C7FF.toInt(), 0xFFF2F6FF.toInt(), 0xFF9CAAC7.toInt(), 0xFF0D1425.toInt(), 0xFF647FC7.toInt(), 3f, 12, 8, 16, 16)
+            OverlayStyle.MONOLITH -> Palette(0xFFFF8D6B.toInt(), 0xFFFFF2ED.toInt(), 0xFFC29A8E.toInt(), 0xFF21100C.toInt(), 0xFFD45A3D.toInt(), 20f, 15, 11, 16, 16)
         }
 
-        val chosen = if (style == OverlayStyle.RTSS) cells else cells.take(palette.maxItems)
+        // Render every enabled metric. Multi-line layouts wrap instead of silently hiding selected readings.
+        val chosen = cells
         val out = SpannableStringBuilder()
         fun add(text: String, color: Int, bold: Boolean = false) {
             val start = out.length
@@ -182,7 +192,7 @@ object OverlayRenderer {
                 val focus = chosen.firstOrNull { it.metric == Metric.FPS } ?: chosen.firstOrNull()
                 if (focus != null) {
                     add(focus.value + " FPS", palette.value, true)
-                    chosen.filterNot { it == focus }.take(4).forEachIndexed { index, cell ->
+                    chosen.filterNot { it == focus }.forEachIndexed { index, cell ->
                         if (index == 0) out.append("\n") else add("   ·   ", palette.muted)
                         add(compact(cell), palette.muted, index == 0)
                     }
@@ -209,12 +219,22 @@ object OverlayRenderer {
                 if (focus != null) {
                     add(focus.label + "  ", palette.muted)
                     add(focus.value, palette.accent, true)
-                    chosen.filterNot { it == focus }.take(4).forEachIndexed { index, cell ->
+                    chosen.filterNot { it == focus }.forEachIndexed { index, cell ->
                         if (index == 0) out.append("\n") else add("   │   ", palette.muted)
                         add(compact(cell), palette.value, true)
                     }
                 }
             }
+            OverlayStyle.RADAR -> { add("◉ RADAR / LIVE TELEMETRY", palette.accent, true); chosen.forEach { c -> out.append("\n"); add(" • ", palette.accent); add(c.label.padEnd(7), palette.muted); add(c.value, palette.value, true) } }
+            OverlayStyle.ORBIT -> { add("◎ ORBITAL SYSTEMS", palette.accent, true); chosen.forEachIndexed { i,c -> out.append("\n"); add(if(i%2==0)" ◌ " else " ◍ ",palette.accent); add(c.label+"  ",palette.muted); add(c.value,palette.value,true) } }
+            OverlayStyle.WAVE -> { add("〰 PERFORMANCE WAVE",palette.accent,true); chosen.forEach { c -> out.append("\n"); add("▰ ",palette.accent); add(c.label.padEnd(7),palette.muted); add(c.value,palette.value,true) } }
+            OverlayStyle.MATRIX -> { add("> MATRIX / SYS.MON",palette.accent,true); chosen.forEach { c -> out.append("\n"); add(" 01 ",palette.muted); add(c.label.padEnd(7),palette.accent); add(":: ",palette.muted); add(c.value,palette.value,true) } }
+            OverlayStyle.GLITCH -> { add("/// GLITCH CORE ///",palette.accent,true); chosen.forEachIndexed { i,c -> out.append("\n"); add(if(i%2==0)"▌ " else "▐ ",palette.accent,true); add(c.label+"  ",palette.muted); add(c.value,palette.value,true) } }
+            OverlayStyle.SIDEBAR -> { add("FPSWIRE / MONITOR",palette.accent,true); chosen.forEach { c -> out.append("\n"); add("┃ ",palette.accent,true); add(c.label.padEnd(8),palette.muted); add(c.value,palette.value,true) } }
+            OverlayStyle.DASHBOARD -> { add("LIVE PERFORMANCE",palette.accent,true); chosen.chunked(2).forEach { row -> out.append("\n"); row.forEachIndexed { i,c -> if(i>0)add(" │ ",palette.muted); add(c.label+" ",palette.muted); add(c.value,palette.value,true) } } }
+            OverlayStyle.SPECTRUM -> { add("▰▰▰ SPECTRUM",palette.accent,true); chosen.forEachIndexed { i,c -> out.append("\n"); add(if(i%2==0)"▰ " else "▱ ",palette.accent); add(c.label.padEnd(8),palette.muted); add(c.value,palette.value,true) } }
+            OverlayStyle.TECH -> { add("[ TELEMETRY BUS ]",palette.accent,true); add("\nMETRIC       VALUE",palette.muted,true); chosen.forEach { c -> out.append("\n"); add(c.label.padEnd(12),palette.accent); add(c.value,palette.value,true) } }
+            OverlayStyle.MONOLITH -> { chosen.forEachIndexed { i,c -> if(i==0){add(c.label.uppercase()+"  ",palette.muted,true);add(c.value,palette.accent,true)}else{out.append("\n");add("— ",palette.accent);add(c.label+"  ",palette.muted);add(c.value,palette.value,true)} } }
             OverlayStyle.RTSS -> {
                 val deviceName = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else Build.HARDWARE
                 add(deviceName, palette.value, true)
@@ -238,10 +258,11 @@ object OverlayRenderer {
         val styleScale = when (style) {
             OverlayStyle.FOCUS -> 1.18f
             OverlayStyle.MICRO -> 0.90f
+            OverlayStyle.MONOLITH -> 1.12f
             else -> 1f
         }
         val effectiveTextSize = config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f) * styleScale
-        val gravity = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.VERTICAL, OverlayStyle.RTSS)) {
+        val gravity = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.VERTICAL, OverlayStyle.RTSS, OverlayStyle.RADAR, OverlayStyle.WAVE, OverlayStyle.MATRIX, OverlayStyle.GLITCH, OverlayStyle.SIDEBAR, OverlayStyle.TECH)) {
             Gravity.CENTER_VERTICAL or Gravity.START
         } else {
             Gravity.CENTER
@@ -249,12 +270,12 @@ object OverlayRenderer {
         val horizontalPadding = dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt())
         val verticalPadding = dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt())
         val widthFraction = when (style) {
-            OverlayStyle.DUAL, OverlayStyle.SPLIT -> 0.64f
-            OverlayStyle.FOCUS, OverlayStyle.GRID -> 0.70f
-            OverlayStyle.RTSS -> 0.90f
-            else -> 0.48f
+            OverlayStyle.DUAL, OverlayStyle.SPLIT -> 0.86f
+            OverlayStyle.FOCUS, OverlayStyle.GRID -> 0.88f
+            OverlayStyle.RTSS -> 0.94f
+            else -> 0.84f
         }
-        val widthCap = if (style == OverlayStyle.RTSS) 0.96f else 0.72f
+        val widthCap = 0.96f
         val maxWidth = (view.resources.displayMetrics.widthPixels * widthFraction * config.sizeScale).roundToInt()
             .coerceAtMost((view.resources.displayMetrics.widthPixels * widthCap).roundToInt())
         val textKey = listOf(style.name, nextText, palette.accent, palette.value, palette.muted).joinToString(":")
@@ -269,14 +290,14 @@ object OverlayRenderer {
         if (cachedState?.backgroundKey != backgroundKey) {
             view.textSize = effectiveTextSize
             view.setTextColor(palette.value)
-            view.typeface = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.RETRO, OverlayStyle.RTSS)) {
+            view.typeface = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.RETRO, OverlayStyle.RTSS, OverlayStyle.MATRIX, OverlayStyle.TECH)) {
                 Typeface.MONOSPACE
             } else {
                 Typeface.create("sans-serif-medium", Typeface.NORMAL)
             }
             view.includeFontPadding = false
-            view.maxLines = palette.maxLines
-            view.ellipsize = TextUtils.TruncateAt.END
+            view.maxLines = maxOf(palette.maxLines, cells.size + 2)
+            view.ellipsize = null
             view.gravity = gravity
             view.setLineSpacing(0f, 0.92f)
             if (view.paddingLeft != horizontalPadding || view.paddingTop != verticalPadding ||
