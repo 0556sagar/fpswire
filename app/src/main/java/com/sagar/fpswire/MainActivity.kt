@@ -175,7 +175,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
         )
 
         when (uiStyle) {
-            UiStyle.CYBER -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            UiStyle.CYBER, UiStyle.MATRIX, UiStyle.RETRO -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("CURRENT FRAME RATE", color = accent, style = MaterialTheme.typography.labelMedium)
                     Text("$fpsTitle: $fps", fontSize = 32.sp, fontFamily = FontFamily.Monospace)
@@ -185,7 +185,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
                     )
                 }
             }
-            UiStyle.PRO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            UiStyle.PRO, UiStyle.STEALTH, UiStyle.MONO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Card(Modifier.weight(1f)) {
                     Column(Modifier.padding(16.dp)) {
                         Text(fpsTitle, color = accent)
@@ -200,14 +200,14 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
                     }
                 }
             }
-            UiStyle.GLASS -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))) {
+            UiStyle.GLASS, UiStyle.AURORA, UiStyle.VIOLET -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(fpsTitle, color = accent)
                     Text(fps, fontSize = 58.sp, fontFamily = FontFamily.Monospace)
                     Text(foregroundPackage ?: if (overlayRunning) "Device monitoring active" else "No active game detected")
                 }
             }
-            UiStyle.STUDIO -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            UiStyle.STUDIO, UiStyle.ARCTIC -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Card(Modifier.weight(1f)) {
                     Column(Modifier.padding(16.dp)) {
                         Text(fpsTitle, style = MaterialTheme.typography.labelMedium)
@@ -221,7 +221,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
                     }
                 }
             }
-            UiStyle.TACTICAL -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            UiStyle.TACTICAL, UiStyle.AMOLED, UiStyle.OCEAN, UiStyle.SUNSET, UiStyle.CRIMSON -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("FRAME TELEMETRY", color = accent)
