@@ -284,9 +284,12 @@ class FpsOverlayService : Service() {
         }
         if (overlayView.visibility != View.VISIBLE) return
 
-        val style = profilesByPackage[visiblePackage]?.overlayPreset
-        val config = OverlayStyle.values().firstOrNull { it.name == style }
-            ?.let { base.copy(style = it) } ?: base
+        // Keep one authoritative overlay appearance while a game is launching.
+        // Switching from the global style to a per-game style as foreground
+        // detection settles caused a visible HUD redraw/flicker. The overlay
+        // appearance is now selected once in Settings and remains stable for
+        // every game launch path.
+        val config = base
         val selectedMetrics = if (config.style == OverlayStyle.RTSS) Metric.values().toSet() else config.metrics
         OverlayRenderer.render(overlayView, config, OverlayFormatter.cells(snap, selectedMetrics))
     }
