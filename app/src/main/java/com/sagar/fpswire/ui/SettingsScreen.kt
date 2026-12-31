@@ -39,7 +39,7 @@ fun SettingsScreen(modifier: Modifier, amoled: Boolean, onToggleAmoled: (Boolean
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("App appearance", style = MaterialTheme.typography.titleLarge)
-        Text("Choose a complete interface style. Your selection is saved automatically.", style = MaterialTheme.typography.bodySmall)
+        Text("16 complete interface presets. Tap once to apply and save. This is the only app-wide UI selector; per-game overlay layouts are separate.", style = MaterialTheme.typography.bodySmall)
         UiStyle.values().toList().chunked(2).forEach { rowStyles ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rowStyles.forEach { style ->
