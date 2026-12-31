@@ -97,6 +97,7 @@ fun GamesScreen(modifier: Modifier = Modifier) {
                                 }
                                 val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
                                 if (launchIntent != null) {
+                                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     runCatching { context.startActivity(launchIntent) }
                                         .onFailure { error ->
                                             android.widget.Toast.makeText(
