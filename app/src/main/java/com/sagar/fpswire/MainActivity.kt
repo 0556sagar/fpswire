@@ -158,18 +158,18 @@ private fun DashboardScreen(modifier: Modifier = Modifier, uiStyle: UiStyle) {
     LaunchedEffect(Unit) { rootGranted = RootShellManager.isRootAvailable() }
 
     Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
         horizontalAlignment = if (uiStyle == UiStyle.CYBER || uiStyle == UiStyle.GLASS) Alignment.CenterHorizontally else Alignment.Start
     ) {
         Text("FPSWIRE", style = MaterialTheme.typography.labelLarge, color = accent)
         Text(
             when (uiStyle) {
-                UiStyle.CYBER -> "GAMING CONSOLE"
-                UiStyle.PRO -> "Performance overview"
-                UiStyle.GLASS -> "Live telemetry"
-                UiStyle.STUDIO -> "Device performance"
-                UiStyle.TACTICAL -> "FIELD MONITOR"
+                UiStyle.CYBER, UiStyle.MATRIX, UiStyle.RETRO -> "GAMING CONSOLE"
+                UiStyle.PRO, UiStyle.STEALTH, UiStyle.MONO -> "Performance overview"
+                UiStyle.GLASS, UiStyle.AURORA, UiStyle.VIOLET -> "Live telemetry"
+                UiStyle.STUDIO, UiStyle.ARCTIC -> "Device performance"
+                UiStyle.TACTICAL, UiStyle.AMOLED, UiStyle.OCEAN, UiStyle.SUNSET, UiStyle.CRIMSON -> "SYSTEM MONITOR"
             },
             style = MaterialTheme.typography.headlineMedium
         )

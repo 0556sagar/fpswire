@@ -51,6 +51,10 @@ object OverlayRenderer {
             OverlayStyle.DUAL -> Palette(0xFFFFB56B.toInt(), 0xFFFFF5E8.toInt(), 0xFFC3A58B.toInt(), 0xFF1D1512.toInt(), 0xFFDB8747.toInt(), 18f, 11, 6, 5, 2)
             OverlayStyle.RETRO -> Palette(0xFFFFD166.toInt(), 0xFFEFFFCB.toInt(), 0xFFB6C18D.toInt(), 0xFF11170C.toInt(), 0xFF9BAE42.toInt(), 4f, 9, 4, 5, 2)
             OverlayStyle.OUTLINE -> Palette(0xFF8EB7FF.toInt(), 0xFFEAF2FF.toInt(), 0xFF9AAFCB.toInt(), 0xFF0C1728.toInt(), 0xFF548BDD.toInt(), 6f, 8, 3, 5, 1)
+            OverlayStyle.FOCUS -> Palette(0xFF67E8F9.toInt(), 0xFFF0FCFF.toInt(), 0xFF9CBAC5.toInt(), 0xFF071923.toInt(), 0xFF28B6D6.toInt(), 18f, 14, 9, 5, 4)
+            OverlayStyle.GRID -> Palette(0xFF89F0C2.toInt(), 0xFFE9FFF4.toInt(), 0xFF9ABCAE.toInt(), 0xFF0B1A15.toInt(), 0xFF3DAB7A.toInt(), 14f, 11, 7, 8, 4)
+            OverlayStyle.MICRO -> Palette(0xFFFFD166.toInt(), 0xFFFFF8E6.toInt(), 0xFFB9A77A.toInt(), 0xFF171309.toInt(), 0xFFB38B34.toInt(), 8f, 6, 3, 4, 1)
+            OverlayStyle.SPLIT -> Palette(0xFFC5A5FF.toInt(), 0xFFF5F0FF.toInt(), 0xFFB4A8D0.toInt(), 0xFF171326.toInt(), 0xFF8B72D8.toInt(), 16f, 12, 7, 5, 3)
             OverlayStyle.RTSS -> Palette(0xFFFF8C1A.toInt(), WHITE, 0xFF9FB5C0.toInt(), 0xFF0A0D10.toInt(), 0xFF607D8B.toInt(), 10f, 10, 7, 16, 16)
         }
 
@@ -174,6 +178,43 @@ object OverlayRenderer {
                 }
                 add(" ›", palette.accent, true)
             }
+            OverlayStyle.FOCUS -> {
+                val focus = chosen.firstOrNull { it.metric == Metric.FPS } ?: chosen.firstOrNull()
+                if (focus != null) {
+                    add(focus.value + " FPS", palette.value, true)
+                    chosen.filterNot { it == focus }.take(4).forEachIndexed { index, cell ->
+                        if (index == 0) out.append("\n") else add("   ·   ", palette.muted)
+                        add(compact(cell), palette.muted, index == 0)
+                    }
+                }
+            }
+            OverlayStyle.GRID -> {
+                chosen.chunked(2).forEachIndexed { row, items ->
+                    if (row > 0) out.append("\n")
+                    items.forEachIndexed { index, cell ->
+                        if (index > 0) add("     ", palette.muted)
+                        add(cell.label + " ", palette.muted, true)
+                        add(cell.value, if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
+                    }
+                }
+            }
+            OverlayStyle.MICRO -> {
+                chosen.forEachIndexed { index, cell ->
+                    if (index > 0) add("  ·  ", palette.muted)
+                    add(compact(cell), if (cell.metric == Metric.FPS) palette.accent else palette.value, true)
+                }
+            }
+            OverlayStyle.SPLIT -> {
+                val focus = chosen.firstOrNull { it.metric == Metric.FPS } ?: chosen.firstOrNull()
+                if (focus != null) {
+                    add(focus.label + "  ", palette.muted)
+                    add(focus.value, palette.accent, true)
+                    chosen.filterNot { it == focus }.take(4).forEachIndexed { index, cell ->
+                        if (index == 0) out.append("\n") else add("   │   ", palette.muted)
+                        add(compact(cell), palette.value, true)
+                    }
+                }
+            }
             OverlayStyle.RTSS -> {
                 val deviceName = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else Build.HARDWARE
                 add(deviceName, palette.value, true)
@@ -194,7 +235,12 @@ object OverlayRenderer {
         }
 
         val nextText = out.toString()
-        val effectiveTextSize = config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f)
+        val styleScale = when (style) {
+            OverlayStyle.FOCUS -> 1.18f
+            OverlayStyle.MICRO -> 0.90f
+            else -> 1f
+        }
+        val effectiveTextSize = config.textSize.coerceIn(10f, 16f) * config.sizeScale.coerceIn(0.75f, 1.25f) * styleScale
         val gravity = if (style in setOf(OverlayStyle.HUD, OverlayStyle.TERMINAL, OverlayStyle.VERTICAL, OverlayStyle.RTSS)) {
             Gravity.CENTER_VERTICAL or Gravity.START
         } else {
@@ -203,7 +249,8 @@ object OverlayRenderer {
         val horizontalPadding = dp(view, (palette.horizontalPaddingDp * config.sizeScale).roundToInt())
         val verticalPadding = dp(view, (palette.verticalPaddingDp * config.sizeScale).roundToInt())
         val widthFraction = when (style) {
-            OverlayStyle.DUAL -> 0.64f
+            OverlayStyle.DUAL, OverlayStyle.SPLIT -> 0.64f
+            OverlayStyle.FOCUS, OverlayStyle.GRID -> 0.70f
             OverlayStyle.RTSS -> 0.90f
             else -> 0.48f
         }

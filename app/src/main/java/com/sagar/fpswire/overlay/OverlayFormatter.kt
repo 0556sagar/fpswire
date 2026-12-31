@@ -17,6 +17,10 @@ enum class OverlayStyle(val title: String, val description: String) {
     DUAL("Dual focus", "Large primary FPS with side stats"),
     RETRO("Retro HUD", "Classic amber instrument panel"),
     OUTLINE("Outline bar", "Thin framed metric strip"),
+    FOCUS("Focus panel", "Large FPS number with supporting readings"),
+    GRID("Telemetry grid", "Two-row compact metric grid"),
+    MICRO("Micro HUD", "Ultra-compact single-line strip"),
+    SPLIT("Split focus", "Primary FPS with secondary metrics"),
     RTSS("Legacy RTSS", "Previous detailed layout")
 }
 
